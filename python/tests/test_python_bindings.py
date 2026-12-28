@@ -174,12 +174,123 @@ def _ref_gqa_attn_fp64(
     return out
 
 
+def _dequant_ternary128_py(N: int, K: int, raw: bytes) -> list[float]:
+    nb = K // nk.TERNARY_BLOCK_SIZE
+    out: list[float] = []
+    for idx in range(N * nb):
+        off = idx * nk.TERNARY_BLOCK_BYTES
+        vals = struct.unpack_from("<f32B", raw, off)
+        scale = float(vals[0])
+        qs = vals[1:]
+        block = [0.0] * 128
+        for i in range(32):
+            byte = qs[i]
+            block[i + 0] = scale * float(((byte >> 0) & 0x03) - 1)
+            block[i + 32] = scale * float(((byte >> 2) & 0x03) - 1)
+            block[i + 64] = scale * float(((byte >> 4) & 0x03) - 1)
+            block[i + 96] = scale * float(((byte >> 6) & 0x03) - 1)
+        out.extend(block)
+    return out
+
+
+def _ref_mamba2_step_fp64(
+    H: int,
+    P: int,
+    N: int,
+    X: array,
+    dt: array,
+    A: array,
+    B: array,
+    C: array,
+    D_skip: array,
+    h_state: list[float],
+) -> list[float]:
+    y_out = [0.0] * (H * P)
+    for h in range(H):
+        dt_h = float(dt[h])
+        a_h = math.exp(dt_h * float(A[h]))
+        d_h = float(D_skip[h])
+        for p in range(P):
+            x_p = float(X[h * P + p])
+            y_acc = d_h * x_p
+            base = (h * P + p) * N
+            for n in range(N):
+                s_new = a_h * h_state[base + n] + (dt_h * float(B[h * N + n])) * x_p
+                h_state[base + n] = s_new
+                y_acc += float(C[h * N + n]) * s_new
+            y_out[h * P + p] = y_acc
+    return y_out
+
+
+def _splitmix64_uniform_f64(seed: int) -> float:
+    mask = 0xFFFFFFFFFFFFFFFF
+    z = (seed + 0x9E3779B97F4A7C15) & mask
+    z = ((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9) & mask
+    z = ((z ^ (z >> 27)) * 0x94D049BB133111EB) & mask
+    z = (z ^ (z >> 31)) & mask
+    return float(z >> 11) * (1.0 / 9007199254740992.0)
+
+
+def _ref_topk_topp_sample_fp64(
+    logits: array,
+    recent_tokens: list[int] | None,
+    rep_penalty: float,
+    temperature: float,
+    top_k: int,
+    top_p: float,
+    seed: int,
+) -> int:
+    V = len(logits)
+    adj = [float(v) for v in logits]
+    if recent_tokens and rep_penalty != 1.0:
+        for tok in sorted({t for t in recent_tokens if 0 <= t < V}):
+            v = adj[tok]
+            adj[tok] = (v / float(rep_penalty)) if v > 0.0 else (v * float(rep_penalty))
+
+    if top_k == 1 or temperature <= 0.0:
+        best_id = 0
+        best_val = adj[0]
+        for i in range(1, V):
+            if adj[i] > best_val:
+                best_val = adj[i]
+                best_id = i
+        return best_id
+
+    inv_t = 1.0 / float(temperature)
+    scaled = [v * inv_t for v in adj]
+    max_l = max(scaled)
+    exps = [math.exp(v - max_l) for v in scaled]
+    inv_z = 1.0 / sum(exps)
+    probs = [(i, exps[i] * inv_z) for i in range(V)]
+    probs.sort(key=lambda kv: (-kv[1], kv[0]))
+
+    k_eff = top_k if (0 < top_k < V) else V
+    nucleus: list[tuple[int, float]] = []
+    cum_p = 0.0
+    for i in range(k_eff):
+        nucleus.append(probs[i])
+        cum_p += probs[i][1]
+        if top_p < 1.0 and cum_p >= float(top_p):
+            break
+
+    inv_cum = 1.0 / cum_p if cum_p > 0.0 else 1.0
+    u = _splitmix64_uniform_f64(seed)
+    acc = 0.0
+    for i, (tok, p) in enumerate(nucleus):
+        acc += p * inv_cum
+        if u < acc or i + 1 == len(nucleus):
+            return tok
+    return nucleus[-1][0]
+
+
 def test_version_and_threads() -> None:
     ver = nk.version()
+    abi = nk.abi_version()
     threads = nk.num_threads()
     assert ver == "2.0.0", f"Expected version 2.0.0, got {ver!r}"
+    assert abi == 3, f"Expected ABI version 3, got {abi!r}"
     assert threads >= 1, f"Expected >= 1 OpenMP thread, got {threads}"
-    print(f"[PASS] ns_version={ver}, ns_num_threads={threads}, lib={nk.lib_path()}")
+    print(f"[PASS] ns_version={ver}, ns_abi_version={abi}, ns_num_threads={threads}, lib={nk.lib_path()}")
 
 
 def test_quantize_q8_and_q4() -> None:
@@ -318,6 +429,147 @@ def test_flash_gqa_attn() -> None:
         )
 
 
+def test_pack_and_bitnet_ternary_matmul() -> None:
+    # 1. Verify ns_pack_ternary128 layout, byte size, and bytearray output
+    N_p, K_p = 6, 256
+    W_p = _rand_f32(N_p * K_p, seed=1101, scale=1.5)
+    W_t = nk.pack_ternary128(N_p, K_p, W_p)
+    assert W_t.nbytes == N_p * (K_p // 128) * 36
+    raw_t = bytearray(W_t.nbytes)
+    nk.pack_ternary128(N_p, K_p, list(W_p), out=raw_t)
+    assert bytes(raw_t) == W_t.as_bytes()
+
+    # Verify dequantized values are exact {-scale, 0, +scale} and correlate strongly with W_p
+    W_deq_p = _dequant_ternary128_py(N_p, K_p, W_t.as_bytes())
+    _, _, _, cos_q = _metrics(W_p, W_deq_p)
+    assert cos_q > 0.85, f"Ternary128 quantization cosine too low: {cos_q}"
+
+    # 2. Verify ns_bitnet_ternary_matmul on decode (M=1) and prefill (M=7) with N%4 tails
+    for M, N, K in [(1, 19, 256), (7, 23, 256)]:
+        X = _rand_f32(M * K, seed=1200 + M, scale=1.0)
+        W = _rand_f32(N * K, seed=1300 + N, scale=0.8)
+        W_t128 = nk.pack_ternary128(N, K, W)
+        W_deq = _dequant_ternary128_py(N, K, W_t128.as_bytes())
+        Y_ref = _ref_matmul_fp64(M, N, K, X, W_deq)
+
+        Y = nk.bitnet_ternary_matmul(M, N, K, X, W_t128)
+        ma, _, rmse, cos = _metrics(Y, Y_ref)
+        assert rmse < 0.08 and cos > 0.999, f"bitnet_ternary_matmul M={M} rmse={rmse} cos={cos}"
+
+        # Also test with raw bytes weights and pre-allocated ctypes float buffer
+        out_c = (ctypes.c_float * (M * N))()
+        nk.bitnet_ternary_matmul(M, N, K, list(X), W_t128.as_bytes(), out=out_c)
+        ma_c, _, _, _ = _metrics(array("f", out_c), Y_ref)
+        assert abs(ma_c - ma) < 1e-6
+
+        print(
+            f"[PASS] BitNet b1.58 Ternary MatMul M={M},N={N},K={K}: "
+            f"max_abs={ma:.4f}, rmse={rmse:.4f}, cos={cos:.6f}"
+        )
+
+
+def test_mamba2_step_decode() -> None:
+    # Test both fast path (N=64) and general fallback (N=37) across 3 consecutive recurrent steps
+    for idx, (H, P, N, label) in enumerate([(8, 16, 64, "fast-N64"), (4, 12, 37, "fallback-N37")]):
+        h_state = _rand_f32(H * P * N, seed=1400 + idx * 20, scale=0.2)
+        h_ref = [float(v) for v in h_state]
+        A = array("f", (-0.5 - 0.1 * h for h in range(H)))
+        D_skip = _rand_f32(H, seed=1401 + idx * 20, scale=0.5)
+
+        for step in range(3):
+            X = _rand_f32(H * P, seed=1410 + idx * 20 + step, scale=0.8)
+            dt = array("f", (0.05 + 0.02 * ((h + step) % 5) for h in range(H)))
+            B = _rand_f32(H * N, seed=1420 + idx * 20 + step, scale=0.6)
+            C = _rand_f32(H * N, seed=1430 + idx * 20 + step, scale=0.6)
+
+            Y = nk.mamba2_step_decode(H, P, N, X, dt, A, B, C, D_skip, h_state)
+            Y_ref = _ref_mamba2_step_fp64(H, P, N, X, dt, A, B, C, D_skip, h_ref)
+
+            ma_y, _, rmse_y, cos_y = _metrics(Y, Y_ref)
+            ma_h, _, _, _ = _metrics(h_state, h_ref)
+            assert ma_y < 1e-5, f"mamba2_step_decode [{label}] step={step} Y max_abs={ma_y}"
+            assert ma_h < 1e-5, f"mamba2_step_decode [{label}] step={step} h_state max_abs={ma_h}"
+
+        # Also verify Python list in-place h_state support
+        h_list = [0.0] * (H * P * N)
+        h_list_ref = [0.0] * (H * P * N)
+        X0 = _rand_f32(H * P, seed=1490 + idx, scale=0.5)
+        dt0 = array("f", [0.1] * H)
+        B0 = _rand_f32(H * N, seed=1491 + idx, scale=0.5)
+        C0 = _rand_f32(H * N, seed=1492 + idx, scale=0.5)
+        Y_l = nk.mamba2_step_decode(H, P, N, X0, dt0, A, B0, C0, D_skip, h_list)
+        Y_l_ref = _ref_mamba2_step_fp64(H, P, N, X0, dt0, A, B0, C0, D_skip, h_list_ref)
+        ma_yl, _, _, _ = _metrics(Y_l, Y_l_ref)
+        ma_hl, _, _, _ = _metrics(array("f", h_list), h_list_ref)
+        assert ma_yl < 1e-5 and ma_hl < 1e-5
+
+        print(
+            f"[PASS] ns_mamba2_step_decode [{label}] (H={H},P={P},N={N}, 3 steps): "
+            f"Y max_abs={ma_y:.2e}, h_state max_abs={ma_h:.2e}, cos={cos_y:.8f}"
+        )
+
+
+def test_avx2_topk_topp_sample() -> None:
+    # 1. Exact verification vs pure-Python FP64 + SplitMix64 reference (V=8192)
+    V = 8192
+    logits = _rand_f32(V, seed=1501, scale=3.0)
+    # Plant clear top candidates so FP32 vs FP64 softmax boundaries are well-conditioned
+    logits[123] = 10.2
+    logits[4567] = 9.9
+    logits[7890] = 9.4
+    logits[42] = 8.8
+    logits_snapshot = array("f", logits)
+    recent = [123, 4567, 123, -5, V + 10]  # includes duplicate & out-of-range IDs
+
+    # Greedy without rep penalty
+    tok_g0 = nk.avx2_topk_topp_sample(logits, top_k=1, temperature=0.0, seed=1)
+    ref_g0 = _ref_topk_topp_sample_fp64(logits, None, 1.0, 0.0, 1, 1.0, 1)
+    assert tok_g0 == ref_g0 == 123, f"Greedy mismatch: {tok_g0} vs {ref_g0}"
+
+    # Greedy WITH rep penalty (penalizes 123 and 4567 -> 7890 becomes top)
+    tok_g1 = nk.avx2_topk_topp_sample(logits, recent_tokens=recent, rep_penalty=1.3, top_k=1, temperature=0.0, seed=1)
+    ref_g1 = _ref_topk_topp_sample_fp64(logits, recent, 1.3, 0.0, 1, 1.0, 1)
+    assert tok_g1 == ref_g1 == 7890, f"Greedy+rep mismatch: {tok_g1} vs {ref_g1}"
+
+    # Ensure const float* logits was NOT mutated by repetition penalty
+    assert logits == logits_snapshot, "Input logits buffer was unexpectedly mutated!"
+
+    # Nucleus Top-K=50, Top-P=0.9, temp=0.8, rep_penalty=1.2 across 5 deterministic seeds
+    for s in (101, 202, 303, 404, 505):
+        tok = nk.avx2_topk_topp_sample(
+            logits, recent_tokens=array("i", recent), rep_penalty=1.2,
+            temperature=0.8, top_k=50, top_p=0.9, seed=s
+        )
+        ref = _ref_topk_topp_sample_fp64(logits, recent, 1.2, 0.8, 50, 0.9, s)
+        assert tok == ref, f"Nucleus seed={s} mismatch: {tok} vs {ref}"
+    assert logits == logits_snapshot, "Input logits buffer mutated after nucleus sampling!"
+
+    # 2. Full 128K-vocabulary Llama-3 shape (V=128,256)
+    V_128k = 128256
+    tile = _rand_f32(1024, seed=1601, scale=2.5)
+    logits_128k = array("f")
+    for _ in range(V_128k // len(tile)):
+        logits_128k.extend(tile)
+    logits_128k.extend(tile[: V_128k - len(logits_128k)])
+    logits_128k[111111] = 12.0
+    logits_128k[22222] = 11.4
+    logits_128k[99999] = 10.9
+
+    tok_128k_g = nk.avx2_topk_topp_sample(logits_128k, top_k=1, temperature=0.0, seed=7)
+    assert tok_128k_g == 111111, f"128K greedy expected 111111, got {tok_128k_g}"
+
+    tok_128k_n = nk.avx2_topk_topp_sample(
+        logits_128k, recent_tokens=[111111], rep_penalty=1.2,
+        temperature=0.8, top_k=50, top_p=0.9, seed=99
+    )
+    assert tok_128k_n in (111111, 22222, 99999), f"128K nucleus picked unexpected token {tok_128k_n}"
+
+    print(
+        f"[PASS] ns_avx2_topk_topp_sample (V=8192 exact FP64+SplitMix64 match + V=128256 Llama-3): "
+        f"greedy={tok_128k_g}, nucleus_128k={tok_128k_n}, logits_const=True"
+    )
+
+
 def test_validation_guards() -> None:
     try:
         nk.quantize_q8_0(4, 30, _rand_f32(120, seed=1))
@@ -327,6 +579,16 @@ def test_validation_guards() -> None:
     try:
         nk.flash_gqa_attn(1, 4, 5, 2, 32, _rand_f32(5 * 32, 1), _rand_f32(2 * 4 * 32, 2), _rand_f32(2 * 4 * 32, 3))
         raise AssertionError("Expected ValueError for num_heads % num_kv_heads != 0")
+    except ValueError:
+        pass
+    try:
+        nk.pack_ternary128(4, 96, _rand_f32(4 * 96, seed=1))
+        raise AssertionError("Expected ValueError for K % 128 != 0")
+    except ValueError:
+        pass
+    try:
+        nk.avx2_topk_topp_sample(array("f"))
+        raise AssertionError("Expected ValueError for V == 0")
     except ValueError:
         pass
     print("[PASS] Python API input validation guards")
@@ -340,20 +602,25 @@ def bench_decode_latency() -> None:
     tile = _rand_f32(K, seed=902, scale=0.25)
     W_q8_buf = (ctypes.c_char * (N * (K // 32) * 36))()
     W_q4_buf = (ctypes.c_char * (N * (K // 32) * 20))()
+    W_t128_buf = (ctypes.c_char * (N * (K // 128) * 36))()
     row_q8 = nk.quantize_q8_0(1, K, tile).as_bytes()
     row_q4 = nk.quantize_q4_0(1, K, tile).as_bytes()
+    row_t128 = nk.pack_ternary128(1, K, tile).as_bytes()
     ctypes.memmove(W_q8_buf, row_q8 * N, len(W_q8_buf))
     ctypes.memmove(W_q4_buf, row_q4 * N, len(W_q4_buf))
+    ctypes.memmove(W_t128_buf, row_t128 * N, len(W_t128_buf))
     W_q8 = nk.Q8Weights(N, K, W_q8_buf)
     W_q4 = nk.Q4Weights(N, K, W_q4_buf)
+    W_t128 = nk.Ternary128Weights(N, K, W_t128_buf)
 
     Y = array("f", [0.0]) * N
     flops = 2.0 * M * N * K
 
     for name, fn, W_mat, nbytes in [
-        ("Q8_0 exact (v3)", nk.q8_matmul_exact, W_q8, W_q8.nbytes),
-        ("Q8_0 fast  (v5)", nk.q8_matmul_fast, W_q8, W_q8.nbytes),
-        ("Q4_0 fast  (v5)", nk.q4_matmul_fast, W_q4, W_q4.nbytes),
+        ("Q8_0 exact  (v3) ", nk.q8_matmul_exact, W_q8, W_q8.nbytes),
+        ("Q8_0 fast   (v5) ", nk.q8_matmul_fast, W_q8, W_q8.nbytes),
+        ("Q4_0 fast   (v5) ", nk.q4_matmul_fast, W_q4, W_q4.nbytes),
+        ("BitNet 1.58 (v15)", nk.bitnet_ternary_matmul, W_t128, W_t128.nbytes),
     ]:
         # Warmup
         for _ in range(5):
@@ -380,6 +647,9 @@ def main() -> None:
     test_rmsnorm_swiglu()
     test_rope_inplace()
     test_flash_gqa_attn()
+    test_pack_and_bitnet_ternary_matmul()
+    test_mamba2_step_decode()
+    test_avx2_topk_topp_sample()
     test_validation_guards()
     bench_decode_latency()
     print("\nALL PYTHON BINDING TESTS PASSED (100%).")

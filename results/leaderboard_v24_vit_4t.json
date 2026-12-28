@@ -1,0 +1,64 @@
+{
+  "track": "Track 2 — Multimodal Vision Transformer (ViT / SigLIP) Encoder Pipeline (v24_vit_vision_encoder)",
+  "threads": 4,
+  "tolerances": {"max_abs_err": 2.00e-04, "gelu_max_abs_err": 1.00e-04, "nrmse": 1.00e-04},
+  "all_passed": true,
+  "results": [
+    {
+      "model": "vit_b16_224",
+      "image_hwc": [224, 224, 3],
+      "patch_size": 16,
+      "num_patches": 196,
+      "embed_dim": 768,
+      "num_heads": 12,
+      "head_dim": 64,
+      "threads": 4,
+      "core_4stage_naive_ms": 110.7321,
+      "core_4stage_v24_ms": 9.6749,
+      "core_4stage_speedup": 11.45,
+      "e2e_block_naive_ms": 223.9915,
+      "e2e_block_v24_ms": 97.7971,
+      "e2e_block_speedup": 2.29,
+      "img_per_sec_e2e": 10.23,
+      "e2e_max_abs_err": 1.907e-06,
+      "e2e_nrmse": 3.317e-07,
+      "e2e_nan_or_inf": 0,
+      "e2e_passed": true,
+      "all_passed": true,
+      "stages": [
+        {"stage":"patch_embed","naive_ms":96.2079,"v24_ms":7.9871,"speedup":12.05,"max_abs_err":1.073e-06,"nrmse":1.856e-07,"nan_or_inf":0,"passed":true},
+        {"stage":"layernorm","naive_ms":0.1577,"v24_ms":0.0159,"speedup":9.89,"max_abs_err":7.153e-07,"nrmse":6.757e-08,"nan_or_inf":0,"passed":true},
+        {"stage":"bidirectional_attn","naive_ms":10.1318,"v24_ms":1.3864,"speedup":7.31,"max_abs_err":1.192e-07,"nrmse":2.610e-07,"nan_or_inf":0,"passed":true},
+        {"stage":"gelu","naive_ms":4.0770,"v24_ms":0.2695,"speedup":15.13,"max_abs_err":4.768e-07,"nrmse":7.239e-08,"nan_or_inf":0,"passed":true}
+      ]
+    },
+    {
+      "model": "vit_l16_384",
+      "image_hwc": [384, 384, 3],
+      "patch_size": 16,
+      "num_patches": 576,
+      "embed_dim": 1024,
+      "num_heads": 16,
+      "head_dim": 64,
+      "threads": 4,
+      "core_4stage_naive_ms": 413.9196,
+      "core_4stage_v24_ms": 40.5272,
+      "core_4stage_speedup": 10.21,
+      "e2e_block_naive_ms": 501.2521,
+      "e2e_block_v24_ms": 183.4419,
+      "e2e_block_speedup": 2.73,
+      "img_per_sec_e2e": 5.45,
+      "e2e_max_abs_err": 2.027e-06,
+      "e2e_nrmse": 3.300e-07,
+      "e2e_nan_or_inf": 0,
+      "e2e_passed": true,
+      "all_passed": true,
+      "stages": [
+        {"stage":"patch_embed","naive_ms":215.6950,"v24_ms":16.7399,"speedup":12.89,"max_abs_err":1.132e-06,"nrmse":1.853e-07,"nan_or_inf":0,"passed":true},
+        {"stage":"layernorm","naive_ms":2.1172,"v24_ms":0.2775,"speedup":7.63,"max_abs_err":9.537e-07,"nrmse":6.868e-08,"nan_or_inf":0,"passed":true},
+        {"stage":"bidirectional_attn","naive_ms":172.7439,"v24_ms":22.0313,"speedup":7.84,"max_abs_err":1.267e-07,"nrmse":4.348e-07,"nan_or_inf":0,"passed":true},
+        {"stage":"gelu","naive_ms":21.2462,"v24_ms":1.2008,"speedup":17.69,"max_abs_err":4.768e-07,"nrmse":7.244e-08,"nan_or_inf":0,"passed":true}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "kernel": "v23_qlora_backprop_adamw",
+  "description": "QLoRA Training Step (Frozen Q4_0 Base Forward + Fused Zero-dY LoRA Backward + Single-Pass AVX2+OMP AdamW)",
+  "threads": 4,
+  "all_verified": true,
+  "qlora_results": [
+    {"workload":"qlora_1024x1024_r16_m32","impl":"openblas_unfused_q4_fp32","M":32,"N":1024,"K":1024,"r":16,"threads":4,"median_ms":1.1789,"speedup_vs_openblas_unfused":1.000,"speedup_vs_openblas_predequant":0.667,"gflops":61.373,"da_nrmse":2.608e-07,"db_nrmse":2.553e-07,"da_max_abs_err":3.201e-10,"db_max_abs_err":1.746e-10,"loss_rel_err":5.275e-10,"finite_ok":true,"verified":true},
+    {"workload":"qlora_1024x1024_r16_m32","impl":"openblas_predequant_fp32","M":32,"N":1024,"K":1024,"r":16,"threads":4,"median_ms":0.7864,"speedup_vs_openblas_unfused":1.499,"speedup_vs_openblas_predequant":1.000,"gflops":92.006,"da_nrmse":2.608e-07,"db_nrmse":2.553e-07,"da_max_abs_err":3.201e-10,"db_max_abs_err":1.746e-10,"loss_rel_err":5.275e-10,"finite_ok":true,"verified":true},
+    {"workload":"qlora_1024x1024_r16_m32","impl":"v23_qlora_avx2_omp","M":32,"N":1024,"K":1024,"r":16,"threads":4,"median_ms":0.6785,"speedup_vs_openblas_unfused":1.737,"speedup_vs_openblas_predequant":1.159,"gflops":106.632,"da_nrmse":1.796e-03,"db_nrmse":2.447e-03,"da_max_abs_err":1.816e-06,"db_max_abs_err":1.737e-06,"loss_rel_err":4.943e-05,"finite_ok":true,"verified":true},
+    {"workload":"qlora_3072x3072_r16_m32","impl":"openblas_unfused_q4_fp32","M":32,"N":3072,"K":3072,"r":16,"threads":4,"median_ms":10.3782,"speedup_vs_openblas_unfused":1.000,"speedup_vs_openblas_predequant":0.578,"gflops":59.713,"da_nrmse":2.421e-07,"db_nrmse":2.592e-07,"da_max_abs_err":4.220e-10,"db_max_abs_err":1.455e-10,"loss_rel_err":1.154e-10,"finite_ok":true,"verified":true},
+    {"workload":"qlora_3072x3072_r16_m32","impl":"openblas_predequant_fp32","M":32,"N":3072,"K":3072,"r":16,"threads":4,"median_ms":5.9951,"speedup_vs_openblas_unfused":1.731,"speedup_vs_openblas_predequant":1.000,"gflops":103.370,"da_nrmse":2.421e-07,"db_nrmse":2.592e-07,"da_max_abs_err":4.220e-10,"db_max_abs_err":1.455e-10,"loss_rel_err":1.154e-10,"finite_ok":true,"verified":true},
+    {"workload":"qlora_3072x3072_r16_m32","impl":"v23_qlora_avx2_omp","M":32,"N":3072,"K":3072,"r":16,"threads":4,"median_ms":4.0249,"speedup_vs_openblas_unfused":2.579,"speedup_vs_openblas_predequant":1.490,"gflops":153.970,"da_nrmse":6.710e-04,"db_nrmse":2.261e-03,"da_max_abs_err":9.542e-07,"db_max_abs_err":1.067e-06,"loss_rel_err":1.849e-05,"finite_ok":true,"verified":true}
+  ],
+  "adamw_results": [
+    {"workload":"adamw_16m_params","impl":"unfused_scalar_4pass_fp32","num_params":16777216,"threads":1,"median_ms":102.1418,"speedup_vs_unfused":1.000,"effective_gb_s":4.599,"max_abs_err_p":2.384e-07,"max_abs_err_m":1.490e-08,"max_abs_err_v":9.313e-10,"finite_ok":true,"verified":true},
+    {"workload":"adamw_16m_params","impl":"v23_fused_adamw_avx2_omp","num_params":16777216,"threads":4,"median_ms":12.1963,"speedup_vs_unfused":8.375,"effective_gb_s":38.517,"max_abs_err_p":2.384e-07,"max_abs_err_m":1.490e-08,"max_abs_err_v":9.313e-10,"finite_ok":true,"verified":true}
+  ],
+  "convergence_10step": {
+    "workload": "qlora_1024x1024_r16_m32",
+    "M": 32, "N": 1024, "K": 1024, "r": 16,
+    "steps": 10,
+    "lr": 0.0050,
+    "loss_step_1": 0.216830,
+    "loss_step_10": 0.088554,
+    "loss_reduction_pct": 59.160,
+    "strictly_decreasing": true,
+    "finite_ok": true,
+    "verified": true,
+    "losses": [0.216830, 0.212988, 0.203147, 0.187178, 0.166895, 0.145221, 0.125743, 0.110524, 0.098706, 0.088554]
+  }
+}

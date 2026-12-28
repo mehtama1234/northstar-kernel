@@ -1,13 +1,14 @@
 {
-  "schema": "northstar_silicon_receipt.v8",
-  "release": "v7.0.0",
-  "generated_at_utc": "2026-12-28T15:20:52.032964+00:00",
+  "schema": "northstar_silicon_receipt.v9",
+  "release": "v8.0.0",
+  "generated_at_utc": "2026-12-28T15:59:10.373861+00:00",
   "repository": "https://github.com/mehtama1234/northstar-kernel",
   "target_consumers": [
     "mehtama1234/inference-north-star",
     "mehtama1234/prompt-to-silicon-os",
     "mehtama1234/inferlens-bench",
-    "mehtama1234/signal-intake-hub"
+    "mehtama1234/signal-intake-hub",
+    "mehtama1234/sightline-vision-os"
   ],
   "verification_status": {
     "measured_on_silicon": true,
@@ -15,16 +16,11 @@
     "gpu_measured": false,
     "oracle_integrity_verified": true,
     "all_shapes_beat_openblas_fp32": true,
-    "python_c_abi_verified": true,
+    "python_c_abi_v3_verified": true,
     "live_openai_sse_server_verified": true,
-    "deepseek_mla_absorbed_verified": true,
-    "bitnet_158bit_ternary_verified": true,
-    "graph_fusion_compiler_verified": true,
-    "mamba2_ssd_verified": true,
-    "multitenant_lora_q4_verified": true,
-    "sparse_2to4_q8_verified": true,
-    "tp4_allreduce_verified": true,
-    "vocab_128k_avx2_sampler_verified": true
+    "qlora_backprop_adamw_verified": true,
+    "vit_multimodal_encoder_verified": true,
+    "unified_cli_verified": true
   },
   "hardware": {
     "arch": "x86_64",
@@ -52,6 +48,8 @@
     "oracle/oracle_sparse24.hpp": "d29ddcb4641e5a90fade6c94f2b8b0df288f7edbb2f6c1433dad3ac05b28959b",
     "oracle/oracle_tp.hpp": "50e2b2d28869d45e216a0bffbad52986ff572062e8f03c3548f327e08b7dda46",
     "oracle/oracle_sampler.hpp": "ea751bc538d682045a73b9dffcede17510aee9d76cc700c8932043988521874a",
+    "oracle/oracle_qlora_train.hpp": "80f1b4e2ca3d7814b752ed1583e591b8e71dd4e8b7a3089073bfa59577cd35a1",
+    "oracle/oracle_vit.hpp": "71d421d2b5466c8814c37ae4fadbbaa0e4de30ed3ad0f63880c5ecbc679a63e6",
     "kernels/v5_avx2_l2_dp.hpp": "96ff6a3ea5d35d10aa7240be3c4a09e8c467a10a57cf12a2ebe08714051f2385",
     "kernels/v6_flash_attn_rope.hpp": "8d186737f97012290a2f98042ecd2e2d1e2ffb2a2e924bd52d93ff0f2f0d6637",
     "kernels/v7_paged_q8_kv_attn.hpp": "c6d0bb2ddfd97ecd7972586fc63f99c3bd167ee3ac32136c7d7a560705205df0",
@@ -66,25 +64,29 @@
     "kernels/v20_sparse_2to4_q8.hpp": "29d6a237bbcbdfcbf2e025d34dca508ff3a99d59cac0923889131794b1274b9d",
     "kernels/v21_tensor_parallel_ring.hpp": "398a5ce6828061217b8a40bfbc8bcf74855db0077ebd14b913e40a6da546dbdb",
     "kernels/v22_avx2_sampler.hpp": "f88af9f0cab92281869ea676b3c96c41c45e015861271761972455431345a25f",
+    "kernels/v23_qlora_backprop_adamw.hpp": "944d3a83fc576ee44299dab60582cf3420377ce3d0d2959174bc13990f8755a7",
+    "kernels/v24_vit_vision_encoder.hpp": "946caa8ec3c39c26d3aeed27c58ee9b0312c91ad4d09932977cd8d09cb75d191",
     "src/gguf_format.hpp": "5f662dcc5ad408754b378292ecf6bf700dac2b3f9191b61f881ba9e530ca9eb3",
     "src/tiny_llama_runtime.hpp": "a0cc01e5e44f6ea6ae3354af8415fa834a1dd0153abd996b0dd63f5c51af813f",
-    "src/northstar_c_api.cpp": "ba699f49f88ec9e3f288802bcbac0c91f88e555f4c065397d95f523a0416bb5e",
+    "src/northstar_c_api.cpp": "e4010d459e762ac590b857367f802b0acc61748e4841cec455cbcddc2a7c3c7c",
     "python/northstar_kernel/server.py": "cde4b0f9a35fad600e795955d322debc3991e6221b2a1708af995af7267ea88a",
     "python/northstar_kernel/compiler.py": "9c420e20f590bd7f492a4ba407d0b8b3fafa602d972fa139000eac9efd0a65f8",
+    "python/northstar_kernel/cli.py": "053b5e82d68ce558abba242493b1646dd062e88ff5d3bee2e07342d4f845b6ea",
     "scripts/evo_autotuner.py": "8387de54aa1a951932b6760879236016e923ac950d2bf43fb58633916d3fb56f",
     "scripts/build_dashboard.py": "d14d11feaf117695a9a1d5c4788df80ebd3ae106f7e3d1232bb45b665cef09ae"
   },
-  "v7_0_0_highlights_4t": {
-    "v20_sparse24_prefill_64x3072_gflops": 208.0,
-    "v20_sparse24_decode_11008x4096_speedup": 6.42,
-    "v20_sparse24_compression": 4.57,
-    "v21_butterfly_allreduce_4mb_speedup": 4.6,
-    "v21_tp4_ffn_comm_overhead_pct": "0.16% - 0.28%",
-    "v21_tp4_ffn_q8_max_abs_err": 1.79e-06,
-    "v22_llama3_128k_topk50_p09_ms": 0.0609,
-    "v22_llama3_128k_topk50_p09_speedup": 250.79,
-    "v22_llama3_128k_greedy_speedup": 1631.92,
-    "v22_sampler_max_abs_err": 2.759e-08
+  "v8_0_0_highlights_4t": {
+    "v23_qlora_3072_ms": 4.0249,
+    "v23_qlora_3072_gflops": 153.97,
+    "v23_qlora_3072_speedup_vs_unfused": 2.58,
+    "v23_adamw_16m_speedup": 8.38,
+    "v23_adamw_16m_bw_gbps": 38.52,
+    "v23_10step_loss_drop_pct": -59.16,
+    "v24_vit_b16_4stage_speedup": 11.45,
+    "v24_vit_l16_384_4stage_speedup": 10.21,
+    "v24_vit_max_abs_err": 2.03e-06,
+    "v25_c_abi_version": 3,
+    "v25_exported_symbols": 15
   },
   "end_to_end_llama3_3b_layer_4t": [
     {
@@ -133,5 +135,5 @@
       "nrmse_q4": 0.00724
     }
   ],
-  "receipt_sha256": "0f9ec68d10aac942555d62507e9eff6f1b76421efaa5445f47e51d6c35507ecd"
+  "receipt_sha256": "d5ad55aa75603db8c7fac09eb1f0bc83a603f0a53ebf7ea770f3b420b0bbe879"
 }

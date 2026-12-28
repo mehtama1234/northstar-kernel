@@ -1,16 +1,21 @@
-// NorthStar-Kernel v2.0 C ABI Shared Library Interface
+// NorthStar-Kernel v3.0 C ABI Shared Library Interface (ABI v3, 100% v2.0 backwards compatible)
 // Exposes verified AVX2+FMA+OpenMP C++ kernels via extern "C" for zero-dependency
 // Python ctypes (and any FFI consumer) integration.
 
 #include "../oracle/oracle_q4.hpp"
+#include "../oracle/oracle_ternary.hpp"
 #include "../kernels/v3_avx2_omp.hpp"
 #include "../kernels/v5_avx2_l2_dp.hpp"
 #include "../kernels/v6_flash_attn_rope.hpp"
+#include "../kernels/v15_bitnet_ternary.hpp"
+#include "../kernels/v17_mamba2_ssd.hpp"
+#include "../kernels/v22_avx2_sampler.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <omp.h>
+#include <vector>
 
 #define NS_API __attribute__((visibility("default")))
 
@@ -18,6 +23,10 @@ extern "C" {
 
 NS_API const char* ns_version() {
     return "2.0.0";
+}
+
+NS_API int ns_abi_version() {
+    return 3;
 }
 
 NS_API int ns_num_threads() {
@@ -165,6 +174,81 @@ NS_API void ns_flash_gqa_attn(
     }
     northstar::kernels::v6::flash_gqa_attn_avx2_omp(
         seq_q, seq_kv, num_heads, num_kv_heads, head_dim, Q, K, V, Out, causal != 0
+    );
+}
+
+NS_API void ns_pack_ternary128(
+    int N, int K,
+    const float* W_fp32,
+    void* W_t128_out
+) {
+    if (N <= 0 || K <= 0 || (K % northstar::oracle::TERNARY_BLOCK_SIZE) != 0 || !W_fp32 || !W_t128_out) {
+        return;
+    }
+    northstar::oracle::pack_ternary128(
+        N, K, W_fp32, static_cast<northstar::oracle::TernaryBlock128*>(W_t128_out)
+    );
+}
+
+NS_API void ns_bitnet_ternary_matmul(
+    int M, int N, int K,
+    const float* X,
+    const void* W_t128,
+    float* Y
+) {
+    if (M <= 0 || N <= 0 || K <= 0 || (K % northstar::oracle::TERNARY_BLOCK_SIZE) != 0 || !X || !W_t128 || !Y) {
+        return;
+    }
+    northstar::kernels::v15::ternary_matmul_avx2_omp(
+        M, N, K, X, static_cast<const northstar::oracle::TernaryBlock128*>(W_t128), Y
+    );
+}
+
+NS_API void ns_mamba2_step_decode(
+    int H, int P, int N,
+    const float* X,
+    const float* dt,
+    const float* A,
+    const float* B,
+    const float* C,
+    const float* D_skip,
+    float* h_state,
+    float* Y
+) {
+    if (H <= 0 || P <= 0 || N <= 0 || !X || !dt || !A || !B || !C || !D_skip || !h_state || !Y) {
+        return;
+    }
+    northstar::kernels::v17::mamba2_step_decode_avx2_omp(
+        H, P, N, X, B, C, dt, A, D_skip, h_state, Y
+    );
+}
+
+NS_API int ns_avx2_topk_topp_sample(
+    int V,
+    const float* logits,
+    const int* recent_tokens,
+    int n_recent,
+    float rep_penalty,
+    float temperature,
+    int top_k,
+    float top_p,
+    uint64_t seed
+) {
+    if (V <= 0 || !logits) {
+        return -1;
+    }
+    uint64_t rng_state = seed;
+    if (recent_tokens != nullptr && n_recent > 0 && rep_penalty != 1.0f) {
+        thread_local std::vector<float> logits_copy;
+        logits_copy.assign(logits, logits + static_cast<size_t>(V));
+        return northstar::kernels::v22::avx2_topk_topp_sampler_omp(
+            V, logits_copy.data(), recent_tokens, n_recent,
+            rep_penalty, temperature, top_k, top_p, rng_state, nullptr
+        );
+    }
+    return northstar::kernels::v22::avx2_topk_topp_sampler_omp(
+        V, const_cast<float*>(logits), nullptr, 0,
+        1.0f, temperature, top_k, top_p, rng_state, nullptr
     );
 }
 

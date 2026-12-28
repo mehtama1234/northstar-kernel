@@ -1,8 +1,8 @@
-"""NorthStar-Kernel v2.0 — Zero-dependency Python ctypes SDK.
+"""NorthStar-Kernel v3.0 — Zero-dependency Python ctypes SDK (ABI v3).
 
 Exposes verified AVX2 + FMA + OpenMP C++ kernels from libnorthstar_kernel.so
 without requiring NumPy or any third-party packages. Works zero-copy with
-`array('f')` and `ctypes` buffers, and seamlessly accepts plain Python lists.
+`array('f')`, `array('i')`, and `ctypes` buffers, and seamlessly accepts plain Python lists.
 """
 
 from __future__ import annotations
@@ -17,11 +17,15 @@ Q8_BLOCK_SIZE = 32
 Q8_BLOCK_BYTES = 36  # 4B float32 scale + 32B int8 qs
 Q4_BLOCK_SIZE = 32
 Q4_BLOCK_BYTES = 20  # 4B float32 scale + 16B packed 4-bit nibbles
+TERNARY_BLOCK_SIZE = 128
+TERNARY_BLOCK_BYTES = 36  # 4B float32 scale + 32B packed 2-bit ternary codes
 
 FloatBuffer = Union[array, ctypes.Array, ctypes.POINTER(ctypes.c_float), list, tuple]
-RawBuffer = Union["Q8Weights", "Q4Weights", bytearray, bytes, ctypes.Array, ctypes.c_void_p]
+IntBuffer = Union[array, ctypes.Array, ctypes.POINTER(ctypes.c_int), list, tuple]
+RawBuffer = Union["Q8Weights", "Q4Weights", "Ternary128Weights", bytearray, bytes, ctypes.Array, ctypes.c_void_p]
 
 _FLOAT_PTR = ctypes.POINTER(ctypes.c_float)
+_INT_PTR = ctypes.POINTER(ctypes.c_int)
 
 
 def _find_library() -> Path:
@@ -50,6 +54,9 @@ def _load_library() -> tuple[Path, ctypes.CDLL]:
 
     cdll.ns_version.argtypes = []
     cdll.ns_version.restype = ctypes.c_char_p
+
+    cdll.ns_abi_version.argtypes = []
+    cdll.ns_abi_version.restype = ctypes.c_int
 
     cdll.ns_num_threads.argtypes = []
     cdll.ns_num_threads.restype = ctypes.c_int
@@ -136,6 +143,52 @@ def _load_library() -> tuple[Path, ctypes.CDLL]:
     ]
     cdll.ns_flash_gqa_attn.restype = None
 
+    cdll.ns_pack_ternary128.argtypes = [
+        ctypes.c_int,
+        ctypes.c_int,
+        _FLOAT_PTR,
+        ctypes.c_void_p,
+    ]
+    cdll.ns_pack_ternary128.restype = None
+
+    cdll.ns_bitnet_ternary_matmul.argtypes = [
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        _FLOAT_PTR,
+        ctypes.c_void_p,
+        _FLOAT_PTR,
+    ]
+    cdll.ns_bitnet_ternary_matmul.restype = None
+
+    cdll.ns_mamba2_step_decode.argtypes = [
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        _FLOAT_PTR,
+        _FLOAT_PTR,
+        _FLOAT_PTR,
+        _FLOAT_PTR,
+        _FLOAT_PTR,
+        _FLOAT_PTR,
+        _FLOAT_PTR,
+        _FLOAT_PTR,
+    ]
+    cdll.ns_mamba2_step_decode.restype = None
+
+    cdll.ns_avx2_topk_topp_sample.argtypes = [
+        ctypes.c_int,
+        _FLOAT_PTR,
+        _INT_PTR,
+        ctypes.c_int,
+        ctypes.c_float,
+        ctypes.c_float,
+        ctypes.c_int,
+        ctypes.c_float,
+        ctypes.c_uint64,
+    ]
+    cdll.ns_avx2_topk_topp_sample.restype = ctypes.c_int
+
     return path, cdll
 
 
@@ -150,6 +203,11 @@ def lib_path() -> str:
 def version() -> str:
     """Return the NorthStar-Kernel C library version string."""
     return lib.ns_version().decode("utf-8")
+
+
+def abi_version() -> int:
+    """Return the NorthStar-Kernel C ABI version integer (3 for v3.0)."""
+    return int(lib.ns_abi_version())
 
 
 def num_threads() -> int:
@@ -181,6 +239,28 @@ class Q8Weights:
 
 class Q4Weights:
     """Packed Q4_0 weight matrix [N, K] backed by a contiguous ctypes buffer."""
+
+    __slots__ = ("N", "K", "buffer")
+
+    def __init__(self, N: int, K: int, buffer: ctypes.Array):
+        self.N = N
+        self.K = K
+        self.buffer = buffer
+
+    @property
+    def nbytes(self) -> int:
+        return len(self.buffer)
+
+    @property
+    def ptr(self) -> ctypes.c_void_p:
+        return ctypes.cast(self.buffer, ctypes.c_void_p)
+
+    def as_bytes(self) -> bytes:
+        return bytes(self.buffer)
+
+
+class Ternary128Weights:
+    """Packed BitNet b1.58 TernaryBlock128 weight matrix [N, K] backed by a contiguous ctypes buffer."""
 
     __slots__ = ("N", "K", "buffer")
 
@@ -236,6 +316,47 @@ def _as_f32_ptr(
     return ctypes.cast(addr, _FLOAT_PTR), arr
 
 
+def _as_i32_ptr(
+    buf: Optional[IntBuffer],
+    name: str = "tokens",
+) -> tuple[Optional[ctypes.POINTER(ctypes.c_int)], int, object]:
+    """Return (int* pointer, length, keepalive_owner) with zero-copy for array('i') and c_int arrays."""
+    if buf is None:
+        return None, 0, None
+
+    if isinstance(buf, array):
+        if buf.typecode == "i" and buf.itemsize == ctypes.sizeof(ctypes.c_int):
+            if len(buf) == 0:
+                return None, 0, buf
+            addr, _ = buf.buffer_info()
+            return ctypes.cast(addr, _INT_PTR), len(buf), buf
+        items = list(buf)
+        if not items:
+            return None, 0, items
+        cbuf = (ctypes.c_int * len(items))(*items)
+        return ctypes.cast(cbuf, _INT_PTR), len(items), cbuf
+
+    if isinstance(buf, ctypes.Array):
+        if buf._type_ is not ctypes.c_int:
+            raise TypeError(f"{name} ctypes.Array must hold c_int, got {buf._type_}")
+        if len(buf) == 0:
+            return None, 0, buf
+        return ctypes.cast(buf, _INT_PTR), len(buf), buf
+
+    if isinstance(buf, _INT_PTR):
+        raise TypeError(f"{name} as raw POINTER(c_int) requires an explicit sequence or ctypes.Array")
+
+    items = list(buf)
+    if not items:
+        return None, 0, items
+    if array("i").itemsize == ctypes.sizeof(ctypes.c_int):
+        arr = array("i", items)
+        addr, _ = arr.buffer_info()
+        return ctypes.cast(addr, _INT_PTR), len(arr), arr
+    cbuf = (ctypes.c_int * len(items))(*items)
+    return ctypes.cast(cbuf, _INT_PTR), len(items), cbuf
+
+
 def _as_void_ptr(
     buf: RawBuffer,
     expected_bytes: Optional[int] = None,
@@ -243,7 +364,7 @@ def _as_void_ptr(
     writable: bool = False,
 ) -> tuple[ctypes.c_void_p, object]:
     """Return (void* pointer, keepalive_owner) for quantized weight buffers."""
-    if isinstance(buf, (Q8Weights, Q4Weights)):
+    if isinstance(buf, (Q8Weights, Q4Weights, Ternary128Weights)):
         if expected_bytes is not None and buf.nbytes != expected_bytes:
             raise ValueError(f"{name} size {buf.nbytes}B != expected {expected_bytes}B")
         return buf.ptr, buf.buffer
@@ -473,16 +594,139 @@ def flash_gqa_attn(
     return o_buf
 
 
+def pack_ternary128(
+    N: int,
+    K: int,
+    W_fp32: FloatBuffer,
+    out: Optional[RawBuffer] = None,
+) -> Union[Ternary128Weights, RawBuffer]:
+    """Quantize & pack FP32 weight matrix [N, K] into BitNet b1.58 TernaryBlock128 (36 bytes / 128 weights)."""
+    if N <= 0 or K <= 0 or (K % TERNARY_BLOCK_SIZE) != 0:
+        raise ValueError(
+            f"Invalid Ternary128 dimensions: N={N}, K={K} (K must be a positive multiple of {TERNARY_BLOCK_SIZE})"
+        )
+    nbytes = N * (K // TERNARY_BLOCK_SIZE) * TERNARY_BLOCK_BYTES
+    w_ptr, _w_keep = _as_f32_ptr(W_fp32, expected_len=N * K, name="W_fp32")
+    if out is None:
+        buf = (ctypes.c_char * nbytes)()
+        lib.ns_pack_ternary128(N, K, w_ptr, ctypes.cast(buf, ctypes.c_void_p))
+        return Ternary128Weights(N, K, buf)
+    out_ptr, _o_keep = _as_void_ptr(out, expected_bytes=nbytes, name="out", writable=True)
+    lib.ns_pack_ternary128(N, K, w_ptr, out_ptr)
+    return out
+
+
+def bitnet_ternary_matmul(
+    M: int,
+    N: int,
+    K: int,
+    X: FloatBuffer,
+    W_t128: RawBuffer,
+    out: Optional[FloatBuffer] = None,
+) -> FloatBuffer:
+    """Compute Y[M, N] = X[M, K] @ dequant(W_t128[N, K])^T using v15 BitNet b1.58 AVX2+OpenMP kernel."""
+    if M <= 0 or N <= 0 or K <= 0 or (K % TERNARY_BLOCK_SIZE) != 0:
+        raise ValueError(
+            f"Invalid BitNet Ternary dimensions: M={M}, N={N}, K={K} "
+            f"(K must be a positive multiple of {TERNARY_BLOCK_SIZE})"
+        )
+    nbytes = N * (K // TERNARY_BLOCK_SIZE) * TERNARY_BLOCK_BYTES
+    x_ptr, _x_keep = _as_f32_ptr(X, expected_len=M * K, name="X")
+    w_ptr, _w_keep = _as_void_ptr(W_t128, expected_bytes=nbytes, name="W_t128")
+    y_buf = _alloc_f32(M * N) if out is None else out
+    y_ptr, _y_keep = _as_f32_ptr(y_buf, expected_len=M * N, name="out", writable=True)
+    lib.ns_bitnet_ternary_matmul(M, N, K, x_ptr, w_ptr, y_ptr)
+    return y_buf
+
+
+def mamba2_step_decode(
+    H: int,
+    P: int,
+    N: int,
+    X: FloatBuffer,
+    dt: FloatBuffer,
+    A: FloatBuffer,
+    B: FloatBuffer,
+    C: FloatBuffer,
+    D_skip: FloatBuffer,
+    h_state: FloatBuffer,
+    out: Optional[FloatBuffer] = None,
+) -> FloatBuffer:
+    """Run one O(1)-state Mamba-2 recurrent decode step (updates h_state[H, P, N] in-place, returns Y[H, P])."""
+    if H <= 0 or P <= 0 or N <= 0:
+        raise ValueError(f"Invalid Mamba-2 dimensions: H={H}, P={P}, N={N}")
+    x_ptr, _x_keep = _as_f32_ptr(X, expected_len=H * P, name="X")
+    dt_ptr, _dt_keep = _as_f32_ptr(dt, expected_len=H, name="dt")
+    a_ptr, _a_keep = _as_f32_ptr(A, expected_len=H, name="A")
+    b_ptr, _b_keep = _as_f32_ptr(B, expected_len=H * N, name="B")
+    c_ptr, _c_keep = _as_f32_ptr(C, expected_len=H * N, name="C")
+    d_ptr, _d_keep = _as_f32_ptr(D_skip, expected_len=H, name="D_skip")
+    y_buf = _alloc_f32(H * P) if out is None else out
+    y_ptr, _y_keep = _as_f32_ptr(y_buf, expected_len=H * P, name="out", writable=True)
+
+    state_len = H * P * N
+    if isinstance(h_state, list):
+        if len(h_state) != state_len:
+            raise ValueError(f"h_state length {len(h_state)} != expected {state_len}")
+        h_arr = array("f", h_state)
+        h_ptr, _ = _as_f32_ptr(h_arr, expected_len=state_len, name="h_state", writable=True)
+        lib.ns_mamba2_step_decode(H, P, N, x_ptr, dt_ptr, a_ptr, b_ptr, c_ptr, d_ptr, h_ptr, y_ptr)
+        h_state[:] = h_arr
+        return y_buf
+
+    h_ptr, _h_keep = _as_f32_ptr(h_state, expected_len=state_len, name="h_state", writable=True)
+    lib.ns_mamba2_step_decode(H, P, N, x_ptr, dt_ptr, a_ptr, b_ptr, c_ptr, d_ptr, h_ptr, y_ptr)
+    return y_buf
+
+
+def avx2_topk_topp_sample(
+    logits: FloatBuffer,
+    recent_tokens: Optional[IntBuffer] = None,
+    rep_penalty: float = 1.0,
+    temperature: float = 1.0,
+    top_k: int = 50,
+    top_p: float = 0.9,
+    seed: int = 42,
+    V: Optional[int] = None,
+) -> int:
+    """Sample a single token ID using v22 fused AVX2+OpenMP Top-K / Top-P / temperature / rep-penalty sampler."""
+    if V is None:
+        if isinstance(logits, _FLOAT_PTR):
+            raise ValueError("V must be provided when logits is a raw POINTER(c_float)")
+        V = len(logits)
+    if V <= 0:
+        raise ValueError(f"Invalid vocabulary size: V={V}")
+    l_ptr, _l_keep = _as_f32_ptr(logits, expected_len=V, name="logits")
+    rec_ptr, n_recent, _r_keep = _as_i32_ptr(recent_tokens, name="recent_tokens")
+    return int(
+        lib.ns_avx2_topk_topp_sample(
+            V,
+            l_ptr,
+            rec_ptr,
+            n_recent,
+            float(rep_penalty),
+            float(temperature),
+            int(top_k),
+            float(top_p),
+            int(seed) & 0xFFFFFFFFFFFFFFFF,
+        )
+    )
+
+
 __all__ = [
     "Q8_BLOCK_SIZE",
     "Q8_BLOCK_BYTES",
     "Q4_BLOCK_SIZE",
     "Q4_BLOCK_BYTES",
+    "TERNARY_BLOCK_SIZE",
+    "TERNARY_BLOCK_BYTES",
     "Q8Weights",
     "Q4Weights",
+    "Ternary128Weights",
     "lib",
     "lib_path",
     "version",
+    "abi_version",
     "num_threads",
     "quantize_q8_0",
     "quantize_q4_0",
@@ -492,4 +736,8 @@ __all__ = [
     "rmsnorm_swiglu",
     "rope_inplace",
     "flash_gqa_attn",
+    "pack_ternary128",
+    "bitnet_ternary_matmul",
+    "mamba2_step_decode",
+    "avx2_topk_topp_sample",
 ]

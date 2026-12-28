@@ -21,3 +21,5 @@ scripts/bench_v18_lora
 scripts/bench_v20_sparse24
 scripts/bench_v21_tp_allreduce
 scripts/bench_v22_sampler
+scripts/bench_v23_qlora
+scripts/bench_v24_vit
