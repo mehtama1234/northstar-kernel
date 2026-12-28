@@ -1,0 +1,31 @@
+name: NorthStar-Kernel CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  verify-gates:
+    name: Build & Run All Verification Gates
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install C++ toolchain and OpenBLAS
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends g++ libopenblas-dev
+
+      - name: Run all NorthStar-Kernel verification gates
+        run: ./scripts/run_all_gates.sh

@@ -4,8 +4,9 @@ NorthStar-Kernel — Reproducible Zero-CDN Silicon Roofline & Verification Dashb
 
 Reads ONLY real verified JSON files under `results/` (zero invented numbers) and writes
 a completely self-contained HTML/CSS/SVG/JS dashboard to `site/index.html`.
-Automatically includes optional v17–v28 leaderboards (Mamba-2, LoRA, Sparse 2:4,
-TP-4 AllReduce, 128K Sampler, QLoRA, ViT, Audio, Vector Search, Compiler Matrix)
+Automatically includes optional v17–v33 leaderboards (Mamba-2, LoRA, Sparse 2:4,
+TP-4 AllReduce, 128K Sampler, QLoRA, ViT, Audio, Vector Search, Compiler Matrix,
+DiT Flow-Matching, VLA Control Head, MXFP8, Ring Attention)
 when present under `results/`.
 """
 
@@ -54,6 +55,10 @@ OPTIONAL_SPECS: list[tuple[str, str, str, list[str]]] = [
     ("v26", "v26-v28", "v26_audio_avx2", ["leaderboard_v26_audio_4t.json", "leaderboard_v26_audio.json"]),
     ("v27", "v26-v28", "v27_vecsearch_avx2", ["leaderboard_v27_vecsearch_4t.json", "leaderboard_v27_vecsearch.json"]),
     ("v28", "v26-v28", "v28_compiler_matrix", ["leaderboard_v28_compiler_matrix.json", "leaderboard_v28_compiler_matrix_4t.json"]),
+    ("v29", "v29-v33", "v29_dit_flow_matching", ["leaderboard_v29_dit_4t.json"]),
+    ("v30", "v29-v33", "v30_vla_action_head", ["leaderboard_v30_vla_4t.json"]),
+    ("v32", "v29-v33", "v32_mxfp8_avx2", ["leaderboard_v32_mxfp8_4t.json"]),
+    ("v33", "v29-v33", "v33_ring_attn_avx2", ["leaderboard_v33_ring_attn_4t.json"]),
 ]
 
 OPTIONAL_FILES = [spec[3][0] for spec in OPTIONAL_SPECS]
@@ -100,14 +105,21 @@ def _pick_throughput(item: dict[str, Any]) -> tuple[float | None, str]:
     candidates: list[tuple[str, str]] = [
         ("gflops", "GF/s"),
         ("effective_gflops", "GF/s"),
+        ("v32_gflops", "GF/s"),
+        ("v33_gflops", "GF/s"),
         ("tokens_per_sec", "tok/s"),
         ("tok_per_sec_v17", "tok/s"),
         ("tok_per_sec", "tok/s"),
         ("tok_s", "tok/s"),
+        ("v29_gb_s", "GB/s"),
+        ("v32_gb_s", "GB/s"),
+        ("v33_gb_s", "GB/s"),
         ("effective_gb_s", "GB/s"),
+        ("gb_s", "GB/s"),
         ("bus_bw_gbs", "GB/s"),
         ("alg_bw_gbs", "GB/s"),
         ("img_per_sec_e2e", "img/s"),
+        ("effective_hz_p50", "Hz"),
         ("qps", "QPS"),
         ("queries_per_sec", "QPS"),
         ("realtime_factor", "xRT"),
@@ -127,6 +139,7 @@ def _pick_speedup(item: dict[str, Any]) -> float | None:
         "speedup_vs_openblas_unfused",
         "speedup_vs_naive",
         "speedup_vs_scalar",
+        "speedup_vs_scalar_p50",
         "speedup_vs_unfused",
         "speedup_vs_q8_exact",
         "e2e_block_speedup",
@@ -161,8 +174,38 @@ def _pick_error(item: dict[str, Any]) -> tuple[float | None, str]:
 def extract_optional_milestone_rows(
     data: dict[str, Any], milestone: str, category: str, default_impl: str
 ) -> list[dict[str, Any]]:
-    """Flexibly extract rows from optional v17–v28 JSON leaderboards when present."""
+    """Flexibly extract rows from optional v17–v33 JSON leaderboards when present."""
     rows: list[dict[str, Any]] = []
+
+    # Special handling for v30 VLA Control Head (nested v30_avx2_omp dict schema)
+    if milestone == "v30" and isinstance(data.get("v30_avx2_omp"), dict):
+        v30 = data["v30_avx2_omp"]
+        cfg = data.get("vla_config", {})
+        chunk = cfg.get("action_chunk", [16, 7])
+        vis = cfg.get("vision_tokens", [196, 256])
+        shape_str = f"vis={vis[0]}x{vis[1]}_chunk={chunk[0]}x{chunk[1]}_steps={cfg.get('flow_matching_steps', 4)}"
+        rows.append(
+            {
+                "milestone": "v30",
+                "category": category,
+                "impl": default_impl,
+                "shape": shape_str,
+                "split": "e2e",
+                "ms": _pick_first_num(v30, ["p50_ms", "mean_ms"]),
+                "throughput": _pick_first_num(v30, ["effective_hz_p50"]),
+                "throughput_unit": "Hz" if v30.get("effective_hz_p50") is not None else "",
+                "speedup": _pick_first_num(v30, ["speedup_vs_scalar_p50", "speedup_vs_scalar_mean"]),
+                "err": _pick_first_num(v30, ["nrmse", "max_abs_err"]),
+                "err_kind": "NRMSE" if v30.get("nrmse") is not None else "MaxAbs",
+                "passed": bool(v30.get("passed", data.get("all_passed", True))),
+                "notes": (
+                    f"p99 {fmt_num(v30.get('p99_ms'), 3)} ms ({fmt_num(v30.get('effective_hz_p99'), 1)} Hz) · "
+                    f"100 Hz deadline {fmt_num(v30.get('deadline_100hz_pct'), 1)}% · "
+                    f"{v30.get('safety_violations', 0)} safety violations"
+                ),
+            }
+        )
+        return rows
 
     # Special handling for v24 ViT (model E2E + per-stage breakdown)
     if milestone == "v24" and isinstance(data.get("results"), list):
@@ -243,7 +286,9 @@ def extract_optional_milestone_rows(
                 or item.get("variant")
                 or item.get("mode")
                 or item.get("kernel")
-                or (f"v26_audio_{item['stage']}" if milestone == "v26" and "stage" in item else default_impl)
+                or (f"v26_audio_{item['stage']}" if milestone == "v26" and "stage" in item else "")
+                or (f"v29_{item['stage']}" if milestone == "v29" and "stage" in item else "")
+                or default_impl
             )
             split = str(item.get("split") or "e2e")
             ms = _pick_first_num(
@@ -253,6 +298,14 @@ def extract_optional_milestone_rows(
                     "v17_avx2_omp_ms",
                     "v26_ms",
                     "v27_ms",
+                    "v29_ms",
+                    "v30_ms",
+                    "v32_ms",
+                    "v33_ms",
+                    "mxfp8_ms",
+                    "ring_ms",
+                    "ring_attn_ms",
+                    "p50_ms",
                     "kernel_ms",
                     "latency_ms",
                     "ms",
@@ -272,6 +325,11 @@ def extract_optional_milestone_rows(
                 notes = (
                     f"[{item.get('suite', '')}] GCC {fmt_num(item['gcc_ms'], 3)} ms vs "
                     f"Clang {fmt_num(item['clang_ms'], 3)} ms ({item.get('faster_compiler', '')})"
+                )
+            elif milestone == "v29" and "scalar_ms" in item:
+                notes = (
+                    f"Scalar {fmt_num(item['scalar_ms'], 3)} ms -> v29 {fmt_num(item.get('v29_ms'), 3)} ms · "
+                    f"{fmt_num(item.get('bytes_mb'), 1)} MB"
                 )
             elif milestone == "v26" and "scalar_ms" in item:
                 rtf = data.get("real_time_factor_v26")
@@ -1075,6 +1133,7 @@ def build_payload() -> dict[str, Any]:
         "has_v17_v18": "v17-v18" in present_cats,
         "has_v20_v24": "v20-v24" in present_cats,
         "has_v26_v28": "v26-v28" in present_cats,
+        "has_v29_v33": "v29-v33" in present_cats,
         "inventory": inventory,
     }
 
@@ -1349,7 +1408,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <section class="panel" aria-label="Filterable Kernel Leaderboard">
     <div class="panel-head">
       <div>
-        <h2 class="panel-title">Verified Kernel Milestone Leaderboard (v0–v28)</h2>
+        <h2 class="panel-title">Verified Kernel Milestone Leaderboard (v0–v33)</h2>
         <p class="panel-sub" id="row-count-label">Loading verified rows…</p>
       </div>
       <div class="tabs" id="cat-tabs">
@@ -1475,12 +1534,13 @@ const DATA = __DASHBOARD_DATA__;
     </div>
   `).join("");
 
-  // Optional v17-v28 category tabs
+  // Optional v17-v33 category tabs
   const catTabs = document.getElementById("cat-tabs");
   const optTabs = [
     [DATA.has_v17_v18, "v17-v18", "v17–v18 Mamba2/LoRA"],
     [DATA.has_v20_v24, "v20-v24", "v20–v24 Sparse/TP/Sampler/QLoRA/ViT"],
     [DATA.has_v26_v28, "v26-v28", "v26–v28 Audio/Vec/Compiler"],
+    [DATA.has_v29_v33, "v29-v33", "v29–v33 DiT/VLA/MXFP8/RingAttn"],
   ];
   optTabs.forEach(([enabled, cat, label]) => {
     if (!enabled) return;
@@ -1803,7 +1863,7 @@ def main() -> None:
     print(f"     Release: {payload['release']} | Rows: {len(payload['rows'])} | Pinned SHA-256: {len(payload['pinned_artifacts_sha256'])}")
     print(f"     Receipt SHA-256 verified: {payload['receipt_verification']['match']} ({payload['receipt_verification']['claimed_sha256'][:16]}...)")
     opt_loaded = [i["file"] for i in payload["inventory"] if i["optional"] and i["present"]]
-    print(f"     Optional v17–v28 ingested ({len(opt_loaded)}): {opt_loaded if opt_loaded else 'none present yet'}")
+    print(f"     Optional v17–v33 ingested ({len(opt_loaded)}): {opt_loaded if opt_loaded else 'none present yet'}")
 
 
 if __name__ == "__main__":

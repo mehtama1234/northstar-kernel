@@ -27,3 +27,5 @@ scripts/bench_v26_audio
 scripts/bench_v27_vecsearch
 scripts/bench_v29_dit
 scripts/bench_v30_vla
+scripts/bench_v32_mxfp8
+scripts/bench_v33_ring_attn

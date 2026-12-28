@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "northstar-kernel"
+version = "11.0.0"
+description = "Hardware-Verified Zero-Dependency AVX2+FMA+OpenMP AI Compute & Inference Engine (C ABI v3)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+keywords = ["avx2", "fma", "openmp", "quantization", "bitnet", "llm", "inference", "kernels"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: C++",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+[project.scripts]
+northstar-kernel = "northstar_kernel.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "python"}
+
+[tool.setuptools.packages.find]
+where = ["python"]
+include = ["northstar_kernel*"]
