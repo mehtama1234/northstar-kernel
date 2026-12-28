@@ -1,7 +1,7 @@
 {
-  "schema": "northstar_silicon_receipt.v10",
-  "release": "v9.0.0",
-  "generated_at_utc": "2026-12-28T16:30:05.841106+00:00",
+  "schema": "northstar_silicon_receipt.v11",
+  "release": "v10.0.0",
+  "generated_at_utc": "2026-12-28T16:55:45.952985+00:00",
   "repository": "https://github.com/mehtama1234/northstar-kernel",
   "target_consumers": [
     "mehtama1234/inference-north-star",
@@ -10,7 +10,8 @@
     "mehtama1234/signal-intake-hub",
     "mehtama1234/sightline-vision-os",
     "mehtama1234/auralis-os",
-    "mehtama1234/vericite-rag"
+    "mehtama1234/vericite-rag",
+    "mehtama1234/governed-physical-ai-platform"
   ],
   "verification_status": {
     "measured_on_silicon": true,
@@ -20,9 +21,8 @@
     "all_shapes_beat_openblas_fp32": true,
     "python_c_abi_v3_verified": true,
     "live_openai_sse_server_verified": true,
-    "whisper_30s_audio_verified": true,
-    "rag_100k_vecsearch_verified": true,
-    "gcc_and_clang_dual_compiler_verified": true
+    "dit_flow_matching_verified": true,
+    "vla_100hz_control_verified": true
   },
   "hardware": {
     "arch": "x86_64",
@@ -59,6 +59,8 @@
     "oracle/oracle_vit.hpp": "71d421d2b5466c8814c37ae4fadbbaa0e4de30ed3ad0f63880c5ecbc679a63e6",
     "oracle/oracle_audio.hpp": "06109077a6f56a9310415143ec8a1cf9c859f238af287ef4e5ddc83bb2e66eca",
     "oracle/oracle_vecsearch.hpp": "570b19dab79be5cb21d83f84bf813c882007d3c1924273945f72cfc52a7cebfb",
+    "oracle/oracle_dit.hpp": "8a15ca4f0baae1c08de8a9f7fc9488daaf44b4639e28f5685fc365c9c8da7cef",
+    "oracle/oracle_vla.hpp": "3644855e0f93c03a5eebff6e429bdbafcc5b2085569d684a0baf15fb364705d9",
     "kernels/v5_avx2_l2_dp.hpp": "96ff6a3ea5d35d10aa7240be3c4a09e8c467a10a57cf12a2ebe08714051f2385",
     "kernels/v6_flash_attn_rope.hpp": "8d186737f97012290a2f98042ecd2e2d1e2ffb2a2e924bd52d93ff0f2f0d6637",
     "kernels/v7_paged_q8_kv_attn.hpp": "c6d0bb2ddfd97ecd7972586fc63f99c3bd167ee3ac32136c7d7a560705205df0",
@@ -77,6 +79,8 @@
     "kernels/v24_vit_vision_encoder.hpp": "946caa8ec3c39c26d3aeed27c58ee9b0312c91ad4d09932977cd8d09cb75d191",
     "kernels/v26_whisper_audio.hpp": "7d2f5162a926389861d9e83c1023cd4d1014074534020ae9a5e416369acf0938",
     "kernels/v27_avx2_vecsearch.hpp": "f8a7d40835c8c1dc44267a646e2fa3479e78cdacc2511be19e2c69f51d58b952",
+    "kernels/v29_dit_flow_matching.hpp": "f5cda1f92081b6298ca9415774203fab0fc5511a9e9ee7cc568eeb16a7ca19f0",
+    "kernels/v30_vla_action_head.hpp": "8dafa12741b56a64d1eb7796df9d9b6a744d4b567d1d07638358b685e9d59942",
     "src/gguf_format.hpp": "5f662dcc5ad408754b378292ecf6bf700dac2b3f9191b61f881ba9e530ca9eb3",
     "src/tiny_llama_runtime.hpp": "a0cc01e5e44f6ea6ae3354af8415fa834a1dd0153abd996b0dd63f5c51af813f",
     "src/northstar_c_api.cpp": "e4010d459e762ac590b857367f802b0acc61748e4841cec455cbcddc2a7c3c7c",
@@ -87,18 +91,17 @@
     "scripts/build_dashboard.py": "20e4ac241a3409d3678aa7dbd8dd55f39213924929eb171cc1230146a879e985",
     "scripts/bench_compiler_matrix.py": "d006d2fec58e37e901d8545d09103e960096f60b578a2174385f21995f076ad9"
   },
-  "v9_0_0_highlights_4t": {
-    "v26_whisper_30s_frontend_ms": 12.3396,
-    "v26_whisper_30s_speedup": 152.92,
-    "v26_whisper_rtf": 2431.2,
-    "v26_whisper_nrmse": 7.638e-07,
-    "v27_vecsearch_100k_binary_rescore_ms": 0.367,
-    "v27_vecsearch_100k_qps": 2724.44,
-    "v27_vecsearch_speedup": 349.92,
-    "v27_vecsearch_ram_compression": 32.0,
-    "v27_vecsearch_recall_at_10_pct": 100.0,
-    "v28_dual_compiler_rows_passed": "55 GCC + 55 Clang (100%)",
-    "v28_dashboard_verified_rows": 202
+  "v10_0_0_highlights_4t": {
+    "v29_dit_adaln_b4_t256_ms": 0.2271,
+    "v29_dit_adaln_speedup": 25.88,
+    "v29_dit_gated_res_gbps": 129.13,
+    "v29_flow_heun_4m_speedup": 4.97,
+    "v30_vla_p50_ms": 0.1119,
+    "v30_vla_p99_ms": 0.9075,
+    "v30_vla_max_ms": 1.3286,
+    "v30_vla_100hz_compliance": "100/100 (100%)",
+    "v30_vla_safety_violations": 0,
+    "v30_vla_p50_speedup": 12.78
   },
   "end_to_end_llama3_3b_layer_4t": [
     {
@@ -147,5 +150,5 @@
       "nrmse_q4": 0.00724
     }
   ],
-  "receipt_sha256": "788b571a24f6e462ca3acb09ebe573516347218c994f9cb9564c0b30f9fcf5a2"
+  "receipt_sha256": "1c200d7fdbd6a42149b95a412f0e6b84c48ae22683b4324567d8f4aeb61aa7bc"
 }

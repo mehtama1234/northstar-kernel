@@ -1,49 +1,59 @@
-# NorthStar-Kernel (`v2.0.0`) — Hardware-Verified AVX2+FMA AI Inference Engine
+# NorthStar-Kernel (`v10.0.0`) — Hardware-Verified AVX2+FMA AI Compute & Inference Engine
 
-A self-contained, zero-dependency C++20/AVX2+FMA+OpenMP kernel & inference library built under a strict **"No Self-Grading" Contract**:
-- **Frozen FP64 Oracles:** [`oracle/oracle_ref.hpp`](oracle/oracle_ref.hpp) and [`oracle/bench_harness.cpp`](oracle/bench_harness.cpp) are SHA-256 locked in [`oracle/ORACLE.sha256`](oracle/ORACLE.sha256) with 6 adversarial tests ([`oracle/test_oracle.cpp`](oracle/test_oracle.cpp)), plus exact FP64 oracles for `Q4_0` ([`oracle/oracle_q4.hpp`](oracle/oracle_q4.hpp)) and GQA Attention/RoPE ([`oracle/oracle_attn.hpp`](oracle/oracle_attn.hpp)).
-- **Real Installed Baseline:** Linked directly against system `libopenblas-dev` (`0.3.26`, pthread) on a 4-core Intel Xeon x86_64 (`AVX2`, `FMA`, `F16C`, 45 MiB L3) with matched thread counts (`4T` vs `4T`).
-- **One-Command Reproducible CI:** Run `./scripts/run_all_gates.sh` to verify oracle locks, adversarial unit tests, `libnorthstar_kernel.so` + zero-dependency Python `ctypes` SDK, all 8 JSON leaderboards, and the tamper-evident v3 silicon receipt (`receipt_sha256: 6ab6a07234a2fe94b36db8da29410d462738a3aaf65bb12cc669bc61c8a0a785`).
+A self-contained, zero-dependency **C++20 / AVX2+FMA+OpenMP** kernel, compiler, training, multimodal, and serving engine spanning **`v0`–`v30`**, built under a strict **"No Self-Grading" Verification Contract**:
+- **SHA-256 Locked FP64 Oracles:** [`oracle/oracle_ref.hpp`](oracle/oracle_ref.hpp) and [`oracle/bench_harness.cpp`](oracle/bench_harness.cpp) are frozen in [`oracle/ORACLE.sha256`](oracle/ORACLE.sha256) with 6 adversarial unit tests ([`oracle/test_oracle.cpp`](oracle/test_oracle.cpp)) and 15 domain-specific FP64 oracles.
+- **Real Installed Baseline & Dual-Compiler Matrix:** Benchmarked on a 4-core Intel Xeon x86_64 (`AVX2`, `FMA`, `F16C`, `POPCNT`, 45 MiB L3) against system `libopenblas-dev 0.3.26` (`4T` vs `4T`) and verified across both **`g++ 13.3.0`** and **`clang++ 18.1.3`** (`55 GCC + 55 Clang` rows, `100%` pass).
+- **Tamper-Evident Silicon Receipt & Zero-CDN Dashboard:** Every artifact hash and benchmark result is sealed in [`results/silicon_receipt_x86_avx2.json`](results/silicon_receipt_x86_avx2.json) and rendered into the self-contained interactive dashboard [`site/index.html`](site/index.html) (`202+` verified rows).
 
----
-
-## Verified 4-Thread Highlights (`v2.0.0`)
-
-### 1. Isolated Linear Projections (`v5` L2-Blocked `Q8_0` & `Q4_0` — **7/7 Shapes Beat OpenBLAS FP32**)
-| Split | Shape | OpenBLAS FP32 Ceil | `v5` Q8_0 (`ms` / `GF/s` / Speedup) | `v5` Q4_0 (`ms` / `GF/s` / Speedup) |
-| :--- | :--- | ---: | :--- | :--- |
-| `train` | `decode_4096x4096` | 1.425 ms | **0.335 ms** / 100.1 GF/s / **4.25×** | **0.287 ms** / 117.1 GF/s / **4.97×** |
-| `train` | `decode_11008x4096` | 7.308 ms | **1.425 ms** / 63.3 GF/s / **5.13×** | **1.126 ms** / 80.1 GF/s / **6.49×** |
-| `train` | `prefill_32x4096` | 8.546 ms | **7.159 ms** / 150.0 GF/s / **1.19×** | **6.088 ms** / 176.4 GF/s / **1.40×** |
-| `heldout` | `decode_3072x3072` | 0.719 ms | **0.220 ms** / 85.8 GF/s / **3.27×** | **0.165 ms** / 114.2 GF/s / **4.35×** |
-| `heldout` | `decode_8192x3072` | 2.243 ms | **0.565 ms** / 89.0 GF/s / **3.97×** | **0.512 ms** / 98.4 GF/s / **4.39×** |
-| `heldout` | `prefill_16x4096` | 6.068 ms | **4.234 ms** / 126.8 GF/s / **1.43×** | **3.277 ms** / 163.8 GF/s / **1.85×** |
-| `heldout` | `prefill_64x3072` | 10.274 ms | **8.015 ms** / 150.7 GF/s / **1.28×** | **6.968 ms** / 173.4 GF/s / **1.47×** |
-
-### 2. Long-Context Paged `Q8_0` KV-Cache FlashAttention (`v7` vs `v6` FP32 FlashAttention, Llama-3-3B `24H/8KV/128D`)
-| Context Length | `v6` FP32 FlashAttn | `v7` Paged `Q8_0` (`PAGE_SIZE=16`, shuffled) | Speedup vs `v6` | KV RAM (FP32 → Q8_0) | NRMSE vs FP64 |
-| :--- | ---: | ---: | ---: | ---: | ---: |
-| `kv_len = 1024` | 0.322 ms | **0.192 ms** (65.5 GF/s) | **1.68×** | 8.0 → 2.25 MB (3.56×) | `4.14e-3` |
-| `kv_len = 4096` | 1.706 ms | **0.837 ms** (60.1 GF/s) | **2.04×** | 32.0 → 9.00 MB (3.56×) | `4.35e-3` |
-| `kv_len = 8192` | 3.955 ms | **1.705 ms** (59.0 GF/s) | **2.32×** | 64.0 → 18.0 MB (3.56×) | `4.09e-3` |
-| `kv_len = 16384` | 6.526 ms | **2.305 ms** (87.3 GF/s) | **2.83×** | 128.0 → 36.0 MB (3.56×) | `4.23e-3` |
-
-### 3. End-to-End Llama-3-3B Transformer Layer (`D=3072, FFN=8192, 24H/8KV/128D`, 4T)
-- **Decode (`M=1, kv=1024`):** `31.85 ms` OpenBLAS FP32 → **`3.23 ms`** (`Q4_0`, **9.87×**, ~11.1 tok/s projected 28L) / **`3.88 ms`** (`Q8_0`, **8.20×**, ~9.2 tok/s projected 28L).
-- **Prefill (`M=32, causal`):** `78.74 ms` → **`39.02 ms`** (`Q4_0`, **2.02×**, ~29.3 tok/s projected 28L).
-- **Fused `v8` (`RMSNorm→Q8` + `QKV` + `Gate+Up+SwiGLU`):** Eliminates `12.5 MB` of FP32 intermediates at `M=64`, 3 redundant activation quantizations, and 6 OpenMP barriers per layer.
+For the full 8-subsystem technical deep dive (`v0`–`v30`), see **[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)**.
 
 ---
 
-## Zero-Dependency Python Quickstart (`ctypes` → `libnorthstar_kernel.so`)
+## Verified 4-Thread Headline Benchmarks (`results/leaderboard_*.json`)
+
+| Subsystem | Kernel / Track | Verified Metric (4T, x86_64 AVX2+FMA) | Compression / Efficiency | Source JSON |
+| :--- | :--- | :--- | :--- | :--- |
+| **Quantized Linear** | `v5` L2-DP `Q8_0` / `Q4_0` | **7/7** train & held-out shapes beat OpenBLAS FP32 (`176.4 GF/s` prefill, **`6.49×`** decode) | `3.56×` (`Q8_0`) / `7.11×` (`Q4_0`) | [`leaderboard_v5_4t.json`](results/leaderboard_v5_4t.json) |
+| **1.58-Bit Ternary** | `v15` BitNet (`TernaryBlock128`) | **`314.08 GF/s`** peak (`313.20 GF/s` held-out, GCC 13.3); up to **`27.89×`** vs OpenBLAS | **`14.22×`** weight compression | [`leaderboard_v28_compiler_matrix.json`](results/leaderboard_v28_compiler_matrix.json) / [`leaderboard_v15_ternary_4t.json`](results/leaderboard_v15_ternary_4t.json) |
+| **2:4 Sparsity** | `v20` Sparse 2:4 `Q8_0` | **`208.00 GF/s`** held-out `prefill_64x3072`; up to **`6.42×`** decode vs OpenBLAS | **`4.57×`** weight compression | [`leaderboard_v20_sparse24_4t.json`](results/leaderboard_v20_sparse24_4t.json) |
+| **Long-Context KV** | `v7` Paged `Q8_0` FlashAttn | **`2.305 ms`** at `16K` context (**`2.83×`** vs `v6` FP32 FlashAttn, `87.3 GF/s`) | **`3.56×`** KV RAM (`128 → 36 MB`) | [`leaderboard_v7_paged_kv_4t.json`](results/leaderboard_v7_paged_kv_4t.json) |
+| **Latent Attention** | `v14` DeepSeek-V3 MLA | **`1.316 ms`** absorbed `Q8_0` at `4K` (**`2,779.7×`** vs unabsorbed FP32) | **`28.44×`** KV compression | [`leaderboard_v14_mla_4t.json`](results/leaderboard_v14_mla_4t.json) |
+| **Linear-Time SSM** | `v17` Mamba-2 SSD | **`0.0067 ms`** decode (**`6.45×`**, `149,409.7 tok/s`) | **`256 KiB`** `O(1)` state (`256×` at `8K`) | [`leaderboard_v17_mamba2_4t.json`](results/leaderboard_v17_mamba2_4t.json) |
+| **Sparse MoE** | `v9` Grouped `Q4_0` MoE (`E=8,k=2`) | **`54.76 ms`** at `M=64` (**`8.10×`** vs OpenBLAS FP32) | `3.03×` decode / `7.19×` `M=32` | [`leaderboard_v9_moe_4t.json`](results/leaderboard_v9_moe_4t.json) |
+| **Speculative & Batch** | `v10` SpecDecode / `v12` CoW Sched | **`1.71×`** net speculative (`γ=8, α=0.95`); **`2.15×`** continuous batch (`4.24×` p50 TTFT) | **`70.15%`** KV RAM saved, `0` leaks | [`leaderboard_v10_speculative_4t.json`](results/leaderboard_v10_speculative_4t.json) / [`leaderboard_v12_scheduler_4t.json`](results/leaderboard_v12_scheduler_4t.json) |
+| **Multi-Tenant & Sample** | `v18` S-LoRA / `v22` 128K Sampler | **`4.05%`** LoRA overhead (`M=32`, `4.76×` vs OpenBLAS); **`0.0609 ms`** 128K sample (**`250.79×`**) | `8` heterogeneous ranks; `100%` Top-K | [`leaderboard_v18_lora_4t.json`](results/leaderboard_v18_lora_4t.json) / [`leaderboard_v22_sampler_4t.json`](results/leaderboard_v22_sampler_4t.json) |
+| **Distributed & Train** | `v21` TP=4 AllReduce / `v23` QLoRA | **`4.60×`** Butterfly AllReduce (`4 MiB`); **`8.38×`** fused AdamW (`38.5 GB/s`, **`-59.16%`** loss) | `0.16%–0.28%` TP=4 comm overhead | [`leaderboard_v21_tp_allreduce_4t.json`](results/leaderboard_v21_tp_allreduce_4t.json) / [`leaderboard_v23_qlora_4t.json`](results/leaderboard_v23_qlora_4t.json) |
+| **Vision, Audio & RAG** | `v24` ViT / `v26` Whisper / `v27` RAG | **`11.45×`** ViT-B/16; **`2,431.2×` RTF** Whisper 30s (`12.34 ms`); **`349.92×`** 100K RAG (`0.367 ms`) | **`32.0×`** RAG RAM, **`100%`** Recall@10 | [`leaderboard_v24_vit_4t.json`](results/leaderboard_v24_vit_4t.json) / [`leaderboard_v26_audio_4t.json`](results/leaderboard_v26_audio_4t.json) / [`leaderboard_v27_vecsearch_4t.json`](results/leaderboard_v27_vecsearch_4t.json) |
+| **Runtime & Compilers** | `v11` GGUF / `v13` Tuner / `v16` IR / `v25` SSE | **`32/32`** exact GGUF (`1,737.9 tok/s` Q4); **`1.40×`** held-out tuner; **`1,498.2 tok/s`** SSE server | `41.2%` IR nodes / `66.3%` DRAM cut | [`leaderboard_v11_gguf_e2e.json`](results/leaderboard_v11_gguf_e2e.json) / [`leaderboard_v13_autotuner.json`](results/leaderboard_v13_autotuner.json) / [`leaderboard_v16_compiler.json`](results/leaderboard_v16_compiler.json) / [`leaderboard_server_e2e.json`](results/leaderboard_server_e2e.json) |
+
+*`v10.0.0` also introduces the `v29` DiT Flow-Matching and `v30` VLA 100 Hz Physical AI tracks (see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#54-v29-diffusion-transformer-dit-flow-matching--v30-vla-100-hz-physical-ai-control-v1000-tracks)).*
+
+---
+
+## Quickstart
+
+### 1. Run All Verification Gates (One-Command CI)
+Verifies SHA-256 oracle locks, adversarial unit tests, `libnorthstar_kernel.so` (C ABI v3, 15 symbols), Python CLI, live OpenAI SSE server, 4-pass graph compiler, all JSON leaderboards, the zero-CDN dashboard, and the signed silicon receipt:
+
 ```bash
 ./scripts/run_all_gates.sh
 ```
-```python
-from array import array
-import northstar_kernel as nk
 
-print(nk.version(), nk.num_threads())  # 2.0.0 4
-w_q8 = nk.quantize_q8_0(w_fp32, N=3072, K=3072)
-y = nk.q8_matmul_fast(x_fp32, w_q8, M=1, N=3072, K=3072)  # 0.287 ms (65.7 GF/s) from pure Python!
+### 2. Unified Zero-Dependency Python CLI (`info` | `verify` | `bench`)
+```bash
+PYTHONPATH=python python3 -m northstar_kernel.cli info
+PYTHONPATH=python python3 -m northstar_kernel.cli verify
+PYTHONPATH=python python3 -m northstar_kernel.cli bench
 ```
+
+### 3. Launch the Live OpenAI-Compatible HTTP/SSE Server
+Exposes `GET /health`, `GET /v1/models`, `GET /v1/silicon-receipt`, `POST /v1/chat/completions` (JSON + SSE streaming), and `GET /metrics` (Prometheus):
+
+```bash
+PYTHONPATH=python python3 -m northstar_kernel.server --host 127.0.0.1 --port 8000
+```
+
+### 4. Interactive Dashboard & Documentation
+- **Architecture Reference (`v0`–`v30`):** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+- **Zero-CDN Interactive Benchmark Dashboard:** [`site/index.html`](site/index.html) (rebuilt via `python3 scripts/build_dashboard.py`)
+- **Early Kernel Evolution (`v0`–`v4`):** [`docs/EVOLUTION_LOG.md`](docs/EVOLUTION_LOG.md)

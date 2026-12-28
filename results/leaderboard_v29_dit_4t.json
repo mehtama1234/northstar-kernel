@@ -1,0 +1,14 @@
+{
+  "track": "Track 1 — DiT-XL/2 adaLN-Zero & Flow-Matching Heun ODE Stepper (v29_dit_flow_matching)",
+  "kernel": "v29_dit_flow_matching",
+  "threads": 4,
+  "tolerances": {"max_abs_err": 1.00e-05, "nrmse": 1.00e-06},
+  "all_passed": true,
+  "stages": [
+    {"stage":"dit_xl2_adaln_b4_t256_d1152","shape":"B=4,T=256,D=1152","bytes_mb":9.04,"scalar_ms":5.8766,"v29_ms":0.2271,"speedup":25.88,"scalar_gb_s":1.61,"v29_gb_s":41.72,"max_abs_err":9.537e-07,"nrmse":5.582e-08,"nan_or_inf":0,"passed":true},
+    {"stage":"dit_xl2_adaln_b4_t1024_d1152","shape":"B=4,T=1024,D=1152","bytes_mb":36.04,"scalar_ms":25.1986,"v29_ms":1.3778,"speedup":18.29,"scalar_gb_s":1.50,"v29_gb_s":27.42,"max_abs_err":9.537e-07,"nrmse":5.561e-08,"nan_or_inf":0,"passed":true},
+    {"stage":"dit_xl2_gated_res_b4_t256_d1152","shape":"B=4,T=256,D=1152","bytes_mb":13.52,"scalar_ms":0.9451,"v29_ms":0.1098,"speedup":8.61,"scalar_gb_s":15.00,"v29_gb_s":129.13,"max_abs_err":0.000e+00,"nrmse":0.000e+00,"nan_or_inf":0,"passed":true},
+    {"stage":"dit_xl2_gated_res_b4_t1024_d1152","shape":"B=4,T=1024,D=1152","bytes_mb":54.02,"scalar_ms":4.6030,"v29_ms":0.6674,"speedup":6.90,"scalar_gb_s":12.31,"v29_gb_s":84.86,"max_abs_err":0.000e+00,"nrmse":0.000e+00,"nan_or_inf":0,"passed":true},
+    {"stage":"flow_heun_4m_latents","shape":"N=4194304","bytes_mb":64.00,"scalar_ms":11.5357,"v29_ms":2.3225,"speedup":4.97,"scalar_gb_s":5.82,"v29_gb_s":28.90,"max_abs_err":2.384e-07,"nrmse":5.268e-09,"nan_or_inf":0,"passed":true}
+  ]
+}
