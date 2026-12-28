@@ -1,7 +1,7 @@
 {
-  "schema": "northstar_silicon_receipt.v13",
-  "release": "v12.0.0",
-  "generated_at_utc": "2026-12-28T17:41:33.585166+00:00",
+  "schema": "northstar_silicon_receipt.v14",
+  "release": "v14.0.0",
+  "generated_at_utc": "2026-12-28T23:52:56.383739+00:00",
   "repository": "https://github.com/mehtama1234/northstar-kernel",
   "target_consumers": [
     "mehtama1234/inference-north-star",
@@ -23,7 +23,12 @@
     "live_openai_sse_server_verified": true,
     "deepseek_nsa_tribranch_verified": true,
     "ocp_mxfp4_e2m1_verified": true,
-    "asan_ubsan_10kernel_zero_errors": true
+    "asan_ubsan_10kernel_zero_errors": true,
+    "v38_rag_gguf_e2e_verified": true,
+    "v39_fp16_f16c_bf16_verified": true,
+    "v40_awq_int4_g128_verified": true,
+    "v40_awq_beats_openblas_all_7_shapes": true,
+    "asan_ubsan_12kernel_zero_errors": true
   },
   "hardware": {
     "arch": "x86_64",
@@ -98,11 +103,17 @@
     "python/northstar_kernel/compiler.py": "9c420e20f590bd7f492a4ba407d0b8b3fafa602d972fa139000eac9efd0a65f8",
     "python/northstar_kernel/cli.py": "053b5e82d68ce558abba242493b1646dd062e88ff5d3bee2e07342d4f845b6ea",
     "scripts/evo_autotuner.py": "8387de54aa1a951932b6760879236016e923ac950d2bf43fb58633916d3fb56f",
-    "scripts/build_dashboard.py": "6375b1e2413a8f1f0545983907b62f9bebe8719b8e9a486c91e99cf7d85ee4c1",
+    "scripts/build_dashboard.py": "e8230d450e8cacbdd80682079527d671e0fd902e9eeaf38510ec188f459bd89f",
     "scripts/bench_compiler_matrix.py": "d006d2fec58e37e901d8545d09103e960096f60b578a2174385f21995f076ad9",
-    "scripts/run_asan_ubsan_audit.py": "6acc6c613b814e81731428a8a577236a3f72d15fa814139f7c394c7767fa919c",
-    "pyproject.toml": "b90dc54ed07807bd8bcd91d333a1f47fb4d6900577635f7cdc67a6c28630cec1",
-    ".github/workflows/ci.yml": "f8220f96873db772d9cf6a5db99dea14c536da3e6fd8a99ac15a7a63055ffd14"
+    "scripts/run_asan_ubsan_audit.py": "5d66f98a8da147df246df47335dd498894769e50bab979bd3fab52badd16e122",
+    "pyproject.toml": "68e9f4a3647c1d0d4473a5d4eed1010f8eaa1afe222d7fbf60bf0cb69c12f7fd",
+    ".github/workflows/ci.yml": "f8220f96873db772d9cf6a5db99dea14c536da3e6fd8a99ac15a7a63055ffd14",
+    "kernels/v39_fp16_bf16_f16c.hpp": "d76794ec018e55a92f195f7539d82bd395bc6089f6b5890c6db1838c2b6bc50b",
+    "kernels/v40_awq_int4_g128.hpp": "b45f0fb8215c127a9e156af293953dc68ef2636b1fdd626215a8d920035f1b44",
+    "bench/bench_v39_fp16_bf16.cpp": "e109ba18edd16c504a8d33525caca80020f9f4a9f5ea2ca66e7369dc29fdd46c",
+    "bench/bench_v40_awq_int4.cpp": "7fe6881246504435aa554b79fe19d62ddcd64450ed6a2643cc8dea66f4616249",
+    "scripts/generate_receipt.py": "b6cd9f89a2f44400b8208eba424fb61a0485b2f1ecbddd0a326aabca1c5828e9",
+    "scripts/run_all_gates.sh": "0f6a3c820ff8910affc1d4c24a25c11e04ca5339657044319081b70c168bf5fe"
   },
   "v12_0_0_highlights_4t": {
     "v35_nsa_16k_ms": 0.3699,
@@ -161,5 +172,18 @@
       "nrmse_q4": 0.00724
     }
   ],
-  "receipt_sha256": "f857e2ac0c616c0431eced2abd004f1ca4edbdbfd47a5b2e98658c51bf24bc54"
+  "receipt_sha256": "428b4f36df05de41bfa0894fd89df325b05ed6dafeb74b3a567b3d83a0616567",
+  "v14_0_0_highlights_4t": {
+    "v39_fp16_bf16_compression": 2.0,
+    "v39_fp16_f16c_max_decode_speedup_vs_fp32": 1.809,
+    "v39_fp16_f16c_peak_gflops": 102.55,
+    "v39_bf16_peak_gflops": 100.12,
+    "v39_max_abs_err_vs_fp64": 3.099e-06,
+    "v40_awq_int4_g128_compression": 7.7,
+    "v40_awq_int4_max_decode_speedup_vs_fp32": 2.384,
+    "v40_awq_int4_peak_gflops": 127.87,
+    "v40_awq_int4_shapes_beating_openblas": "7/7",
+    "v40_awq_int4_max_abs_err_vs_fp64": 3.099e-06,
+    "v37_asan_ubsan_kernels_passed": "12/12 (0 ASan, 0 UBSan, 0 leaks, 12/12 odd-shape numerical)"
+  }
 }

@@ -63,6 +63,9 @@ OPTIONAL_SPECS: list[tuple[str, str, str, list[str]]] = [
     ("v35", "v35-v37", "v35_native_sparse_attn", ["leaderboard_v35_nsa_4t.json"]),
     ("v36", "v35-v37", "v36_mxfp4_e2m1_avx2", ["leaderboard_v36_mxfp4_4t.json"]),
     ("v37", "v35-v37", "v37_asan_ubsan_audit", ["leaderboard_v37_sanitizer_audit.json"]),
+    ("v38", "v38-v40", "v38_rag_gguf_e2e", ["leaderboard_v38_rag_gguf_e2e.json"]),
+    ("v39", "v38-v40", "v39_fp16_bf16_f16c", ["v39_fp16_bf16_4t.json"]),
+    ("v40", "v38-v40", "v40_awq_int4_g128", ["v40_awq_int4_4t.json"]),
 ]
 
 OPTIONAL_FILES = [spec[3][0] for spec in OPTIONAL_SPECS]
@@ -343,6 +346,24 @@ def extract_optional_milestone_rows(
                 )
             elif milestone == "v37" and item.get("notes"):
                 notes = str(item["notes"])
+            elif milestone == "v38" and item.get("variant"):
+                notes = (
+                    f"{item['variant']} · Prefill {fmt_num(item.get('prefill_tok_s'), 1)} tok/s · "
+                    f"Decode {fmt_num(item.get('decode_tok_s'), 1)} tok/s · "
+                    f"Recall@3 {fmt_num(item.get('recall_at_3_pct'), 0)}%"
+                )
+            elif milestone == "v39" and item.get("compression_ratio_vs_fp32") is not None:
+                notes = (
+                    f"Half-precision {fmt_num(item['compression_ratio_vs_fp32'], 2)}x vs FP32 "
+                    f"({fmt_num(item.get('weight_bytes_mb'), 2)} MB) · "
+                    f"max_err {fmt_num(item.get('max_abs_err'), 2)}"
+                )
+            elif milestone == "v40" and item.get("compression_ratio_vs_fp32") is not None:
+                notes = (
+                    f"AWQ INT4 g128 {fmt_num(item['compression_ratio_vs_fp32'], 2)}x vs FP32 "
+                    f"({fmt_num(item.get('weight_bytes_mb'), 2)} MB) · "
+                    f"{fmt_num(item.get('speedup_vs_unfused'), 1)}x vs unfused"
+                )
             elif milestone == "v28" and "gcc_ms" in item and "clang_ms" in item:
                 notes = (
                     f"[{item.get('suite', '')}] GCC {fmt_num(item['gcc_ms'], 3)} ms vs "
@@ -1157,6 +1178,7 @@ def build_payload() -> dict[str, Any]:
         "has_v26_v28": "v26-v28" in present_cats,
         "has_v29_v33": "v29-v33" in present_cats,
         "has_v35_v37": "v35-v37" in present_cats,
+        "has_v38_v40": "v38-v40" in present_cats,
         "inventory": inventory,
     }
 
@@ -1431,7 +1453,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <section class="panel" aria-label="Filterable Kernel Leaderboard">
     <div class="panel-head">
       <div>
-        <h2 class="panel-title">Verified Kernel Milestone Leaderboard (v0–v37)</h2>
+        <h2 class="panel-title">Verified Kernel Milestone Leaderboard (v0–v40)</h2>
         <p class="panel-sub" id="row-count-label">Loading verified rows…</p>
       </div>
       <div class="tabs" id="cat-tabs">
@@ -1565,6 +1587,7 @@ const DATA = __DASHBOARD_DATA__;
     [DATA.has_v26_v28, "v26-v28", "v26–v28 Audio/Vec/Compiler"],
     [DATA.has_v29_v33, "v29-v33", "v29–v33 DiT/VLA/MXFP8/RingAttn"],
     [DATA.has_v35_v37, "v35-v37", "v35–v37 NSA/MXFP4/Sanitizer"],
+    [DATA.has_v38_v40, "v38-v40", "v38–v40 RAG/FP16-BF16/AWQ-INT4"],
   ];
   optTabs.forEach(([enabled, cat, label]) => {
     if (!enabled) return;

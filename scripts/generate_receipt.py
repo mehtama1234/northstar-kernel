@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""
+NorthStar-Kernel v14.0.0 — Reproducible Silicon Receipt Generator & SHA-256 Signer.
+
+Reads existing receipt metadata, recomputes real SHA-256 hashes of all pinned
+repository artifacts, ingests verified measured highlights from `results/`,
+and writes a canonically signed `results/silicon_receipt_x86_avx2.json`.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent
+RECEIPT_PATH = ROOT / "results" / "silicon_receipt_x86_avx2.json"
+
+NEW_PINNED_ARTIFACTS = [
+    "kernels/v39_fp16_bf16_f16c.hpp",
+    "kernels/v40_awq_int4_g128.hpp",
+    "bench/bench_v39_fp16_bf16.cpp",
+    "bench/bench_v40_awq_int4.cpp",
+    "scripts/generate_receipt.py",
+    "scripts/run_all_gates.sh",
+]
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def load_json(rel: str) -> dict[str, Any]:
+    return json.loads((ROOT / rel).read_text(encoding="utf-8"))
+
+
+def main() -> int:
+    receipt = load_json("results/silicon_receipt_x86_avx2.json")
+    v37 = load_json("results/leaderboard_v37_sanitizer_audit.json")
+    v38 = load_json("results/leaderboard_v38_rag_gguf_e2e.json")
+    v39 = load_json("results/v39_fp16_bf16_4t.json")
+    v40 = load_json("results/v40_awq_int4_4t.json")
+
+    # Update schema & release
+    receipt["schema"] = "northstar_silicon_receipt.v14"
+    receipt["release"] = "v14.0.0"
+    receipt["generated_at_utc"] = datetime.now(timezone.utc).isoformat()
+
+    # Recompute all pinned artifact SHA-256 hashes from disk
+    pinned: dict[str, str] = receipt.get("pinned_artifacts_sha256", {})
+    for rel in NEW_PINNED_ARTIFACTS:
+        if (ROOT / rel).exists() and rel not in pinned:
+            pinned[rel] = ""
+    for rel in list(pinned.keys()):
+        p = ROOT / rel
+        if p.exists():
+            pinned[rel] = sha256_file(p)
+    receipt["pinned_artifacts_sha256"] = pinned
+
+    # Compute measured v39 & v40 highlights
+    v39_rows = v39["results"]
+    v39_fp16_rows = [r for r in v39_rows if r["impl"] == "v39_fp16_f16c_avx2"]
+    v39_bf16_rows = [r for r in v39_rows if r["impl"] == "v39_bf16_avx2"]
+    v39_fp16_max_decode_sp = max(r["speedup_vs_openblas_fp32"] for r in v39_fp16_rows if r["M"] == 1)
+    v39_bf16_peak_gf = max(r["gflops"] for r in v39_bf16_rows)
+    v39_fp16_peak_gf = max(r["gflops"] for r in v39_fp16_rows)
+    v39_max_err = max(r["max_abs_err"] for r in v39_fp16_rows + v39_bf16_rows)
+
+    v40_rows = [r for r in v40["results"] if r["impl"] == "v40_awq_int4_g128"]
+    v40_max_decode_sp = max(r["speedup_vs_openblas_fp32"] for r in v40_rows if r["M"] == 1)
+    v40_peak_gf = max(r["gflops"] for r in v40_rows)
+    v40_max_err = max(r["max_abs_err"] for r in v40_rows)
+    v40_beats = int(v40.get("shapes_beating_openblas_fp32", 0))
+    v40_total = int(v40.get("total_shapes", len(v40_rows)))
+
+    v37_sum = v37["summary"]
+    v37_str = (
+        f"{v37_sum['kernels_passed']}/{v37_sum['kernels_audited']} "
+        f"({v37_sum['asan_errors']} ASan, {v37_sum['ubsan_errors']} UBSan, "
+        f"{v37_sum['memory_leaks']} leaks, {v37_sum['numeric_passed']}/{v37_sum['kernels_audited']} odd-shape numerical)"
+    )
+
+    vs = receipt.get("verification_status", {})
+    vs["v38_rag_gguf_e2e_verified"] = bool(v38.get("all_passed", False))
+    vs["v39_fp16_f16c_bf16_verified"] = bool(v39.get("all_verified", False))
+    vs["v40_awq_int4_g128_verified"] = bool(v40.get("all_verified", False))
+    vs["v40_awq_beats_openblas_all_7_shapes"] = (v40_beats == v40_total)
+    vs["asan_ubsan_12kernel_zero_errors"] = bool(v37.get("all_passed", False))
+    receipt["verification_status"] = vs
+
+    receipt["v14_0_0_highlights_4t"] = {
+        "v39_fp16_bf16_compression": 2.0,
+        "v39_fp16_f16c_max_decode_speedup_vs_fp32": round(v39_fp16_max_decode_sp, 3),
+        "v39_fp16_f16c_peak_gflops": round(v39_fp16_peak_gf, 2),
+        "v39_bf16_peak_gflops": round(v39_bf16_peak_gf, 2),
+        "v39_max_abs_err_vs_fp64": float(f"{v39_max_err:.3e}"),
+        "v40_awq_int4_g128_compression": round(float(v40["compression_ratio_vs_fp32"]), 2),
+        "v40_awq_int4_max_decode_speedup_vs_fp32": round(v40_max_decode_sp, 3),
+        "v40_awq_int4_peak_gflops": round(v40_peak_gf, 2),
+        "v40_awq_int4_shapes_beating_openblas": f"{v40_beats}/{v40_total}",
+        "v40_awq_int4_max_abs_err_vs_fp64": float(f"{v40_max_err:.3e}"),
+        "v37_asan_ubsan_kernels_passed": v37_str,
+    }
+
+    # Canonical SHA-256 signature (matches Gate 10 in scripts/run_all_gates.sh)
+    payload = {k: v for k, v in receipt.items() if k != "receipt_sha256"}
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    receipt["receipt_sha256"] = hashlib.sha256(canonical).hexdigest()
+
+    RECEIPT_PATH.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+    print(f"  [OK] Signed {RECEIPT_PATH} ({receipt['schema']}, release={receipt['release']}, sha256={receipt['receipt_sha256'][:16]}...)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
