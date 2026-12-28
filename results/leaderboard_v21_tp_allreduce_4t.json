@@ -1,0 +1,27 @@
+{
+  "kernel": "v21_tensor_parallel_ring",
+  "description": "4-Shard Megatron-LM Tensor-Parallel (TP=4) FFN + AVX2 Ring vs Butterfly AllReduce Collective Engine",
+  "tp_shards": 4,
+  "threads": 4,
+  "D": 3072,
+  "FFN": 8192,
+  "FFN_local": 2048,
+  "all_verified": true,
+  "allreduce_results": [
+    {"payload":"64KiB_decode","payload_bytes":65536,"num_floats":16384,"impl":"allreduce_naive_gather_bcast","P":4,"threads":4,"median_ms":0.01276,"alg_bw_gbs":5.136,"bus_bw_gbs":7.705,"speedup_vs_naive":1.000,"max_abs_err":2.384e-07,"nrmse":3.204e-08,"finite_ok":true,"verified":true},
+    {"payload":"64KiB_decode","payload_bytes":65536,"num_floats":16384,"impl":"allreduce_ring_avx2_omp","P":4,"threads":4,"median_ms":0.02280,"alg_bw_gbs":2.875,"bus_bw_gbs":4.312,"speedup_vs_naive":0.560,"max_abs_err":2.384e-07,"nrmse":3.188e-08,"finite_ok":true,"verified":true},
+    {"payload":"64KiB_decode","payload_bytes":65536,"num_floats":16384,"impl":"allreduce_butterfly_avx2_omp","P":4,"threads":4,"median_ms":0.01956,"alg_bw_gbs":3.351,"bus_bw_gbs":5.026,"speedup_vs_naive":0.652,"max_abs_err":2.384e-07,"nrmse":2.321e-08,"finite_ok":true,"verified":true},
+    {"payload":"512KiB_mid","payload_bytes":524288,"num_floats":131072,"impl":"allreduce_naive_gather_bcast","P":4,"threads":4,"median_ms":0.18792,"alg_bw_gbs":2.790,"bus_bw_gbs":4.185,"speedup_vs_naive":1.000,"max_abs_err":2.384e-07,"nrmse":3.287e-08,"finite_ok":true,"verified":true},
+    {"payload":"512KiB_mid","payload_bytes":524288,"num_floats":131072,"impl":"allreduce_ring_avx2_omp","P":4,"threads":4,"median_ms":0.13712,"alg_bw_gbs":3.824,"bus_bw_gbs":5.735,"speedup_vs_naive":1.370,"max_abs_err":2.384e-07,"nrmse":3.278e-08,"finite_ok":true,"verified":true},
+    {"payload":"512KiB_mid","payload_bytes":524288,"num_floats":131072,"impl":"allreduce_butterfly_avx2_omp","P":4,"threads":4,"median_ms":0.10548,"alg_bw_gbs":4.970,"bus_bw_gbs":7.455,"speedup_vs_naive":1.782,"max_abs_err":2.384e-07,"nrmse":2.493e-08,"finite_ok":true,"verified":true},
+    {"payload":"4MiB_prefill","payload_bytes":4194304,"num_floats":1048576,"impl":"allreduce_naive_gather_bcast","P":4,"threads":4,"median_ms":4.25674,"alg_bw_gbs":0.985,"bus_bw_gbs":1.478,"speedup_vs_naive":1.000,"max_abs_err":2.384e-07,"nrmse":3.289e-08,"finite_ok":true,"verified":true},
+    {"payload":"4MiB_prefill","payload_bytes":4194304,"num_floats":1048576,"impl":"allreduce_ring_avx2_omp","P":4,"threads":4,"median_ms":1.44531,"alg_bw_gbs":2.902,"bus_bw_gbs":4.353,"speedup_vs_naive":2.945,"max_abs_err":2.384e-07,"nrmse":3.302e-08,"finite_ok":true,"verified":true},
+    {"payload":"4MiB_prefill","payload_bytes":4194304,"num_floats":1048576,"impl":"allreduce_butterfly_avx2_omp","P":4,"threads":4,"median_ms":0.92544,"alg_bw_gbs":4.532,"bus_bw_gbs":6.798,"speedup_vs_naive":4.600,"max_abs_err":2.384e-07,"nrmse":2.508e-08,"finite_ok":true,"verified":true}
+  ],
+  "tp4_ffn_results": [
+    {"workload":"decode_m1","M":1,"D":3072,"FFN":8192,"tp_shards":4,"impl":"tp4_ffn_q8_exact_avx2","threads":4,"median_ms":5.4205,"allreduce_ms":0.01085,"comm_overhead_pct":0.200,"gflops":27.856,"speedup_vs_q8_exact":1.000,"max_abs_err":1.192e-06,"nrmse":3.202e-07,"finite_ok":true,"verified":true},
+    {"workload":"decode_m1","M":1,"D":3072,"FFN":8192,"tp_shards":4,"impl":"tp4_ffn_q4_fast_avx2","threads":4,"median_ms":3.9407,"allreduce_ms":0.01085,"comm_overhead_pct":0.275,"gflops":38.316,"speedup_vs_q8_exact":1.376,"max_abs_err":1.935e-02,"nrmse":5.583e-03,"finite_ok":true,"verified":true},
+    {"workload":"prefill_m32","M":32,"D":3072,"FFN":8192,"tp_shards":4,"impl":"tp4_ffn_q8_exact_avx2","threads":4,"median_ms":50.8986,"allreduce_ms":0.08089,"comm_overhead_pct":0.159,"gflops":94.931,"speedup_vs_q8_exact":1.000,"max_abs_err":1.788e-06,"nrmse":3.183e-07,"finite_ok":true,"verified":true},
+    {"workload":"prefill_m32","M":32,"D":3072,"FFN":8192,"tp_shards":4,"impl":"tp4_ffn_q4_fast_avx2","threads":4,"median_ms":35.3805,"allreduce_ms":0.08089,"comm_overhead_pct":0.229,"gflops":136.568,"speedup_vs_q8_exact":1.439,"max_abs_err":2.951e-02,"nrmse":5.497e-03,"finite_ok":true,"verified":true}
+  ]
+}

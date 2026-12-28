@@ -1,7 +1,7 @@
 {
-  "schema": "northstar_silicon_receipt.v7",
-  "release": "v6.0.0",
-  "generated_at_utc": "2026-12-28T07:26:17.040541+00:00",
+  "schema": "northstar_silicon_receipt.v8",
+  "release": "v7.0.0",
+  "generated_at_utc": "2026-12-28T15:20:52.032964+00:00",
   "repository": "https://github.com/mehtama1234/northstar-kernel",
   "target_consumers": [
     "mehtama1234/inference-north-star",
@@ -22,7 +22,9 @@
     "graph_fusion_compiler_verified": true,
     "mamba2_ssd_verified": true,
     "multitenant_lora_q4_verified": true,
-    "zero_cdn_dashboard_verified": true
+    "sparse_2to4_q8_verified": true,
+    "tp4_allreduce_verified": true,
+    "vocab_128k_avx2_sampler_verified": true
   },
   "hardware": {
     "arch": "x86_64",
@@ -47,6 +49,9 @@
     "oracle/oracle_ternary.hpp": "ca49c13b9caa9d31f619d34de88d46e5ec88f5589f2bbbafe36f1bb8753093b9",
     "oracle/oracle_mamba2.hpp": "96d2df67210d397f41642d6acbaa29779a074218d50d7cbfd857fe92c516059e",
     "oracle/oracle_lora.hpp": "bb77a20acecb4e480fe2dc89718e8d06d163ad5d5e3822ce428c3d7a0a020ee5",
+    "oracle/oracle_sparse24.hpp": "d29ddcb4641e5a90fade6c94f2b8b0df288f7edbb2f6c1433dad3ac05b28959b",
+    "oracle/oracle_tp.hpp": "50e2b2d28869d45e216a0bffbad52986ff572062e8f03c3548f327e08b7dda46",
+    "oracle/oracle_sampler.hpp": "ea751bc538d682045a73b9dffcede17510aee9d76cc700c8932043988521874a",
     "kernels/v5_avx2_l2_dp.hpp": "96ff6a3ea5d35d10aa7240be3c4a09e8c467a10a57cf12a2ebe08714051f2385",
     "kernels/v6_flash_attn_rope.hpp": "8d186737f97012290a2f98042ecd2e2d1e2ffb2a2e924bd52d93ff0f2f0d6637",
     "kernels/v7_paged_q8_kv_attn.hpp": "c6d0bb2ddfd97ecd7972586fc63f99c3bd167ee3ac32136c7d7a560705205df0",
@@ -58,6 +63,9 @@
     "kernels/v15_bitnet_ternary.hpp": "e6feb23e2fb78c1b728b8354aae1242d8059856c16a559586f88d6235e508781",
     "kernels/v17_mamba2_ssd.hpp": "a47308d6c14c4f2c2c360d9f13f5a16f40beef1b04d8cb51d90b13d4df8667c7",
     "kernels/v18_multitenant_lora.hpp": "73d54c1e6c4227ccb715c9b8a3bd471ea45af2831bb84556dfb6941878272be5",
+    "kernels/v20_sparse_2to4_q8.hpp": "29d6a237bbcbdfcbf2e025d34dca508ff3a99d59cac0923889131794b1274b9d",
+    "kernels/v21_tensor_parallel_ring.hpp": "398a5ce6828061217b8a40bfbc8bcf74855db0077ebd14b913e40a6da546dbdb",
+    "kernels/v22_avx2_sampler.hpp": "f88af9f0cab92281869ea676b3c96c41c45e015861271761972455431345a25f",
     "src/gguf_format.hpp": "5f662dcc5ad408754b378292ecf6bf700dac2b3f9191b61f881ba9e530ca9eb3",
     "src/tiny_llama_runtime.hpp": "a0cc01e5e44f6ea6ae3354af8415fa834a1dd0153abd996b0dd63f5c51af813f",
     "src/northstar_c_api.cpp": "ba699f49f88ec9e3f288802bcbac0c91f88e555f4c065397d95f523a0416bb5e",
@@ -66,17 +74,17 @@
     "scripts/evo_autotuner.py": "8387de54aa1a951932b6760879236016e923ac950d2bf43fb58633916d3fb56f",
     "scripts/build_dashboard.py": "d14d11feaf117695a9a1d5c4788df80ebd3ae106f7e3d1232bb45b665cef09ae"
   },
-  "v6_0_0_highlights_4t": {
-    "v17_mamba2_decode_ms": 0.0067,
-    "v17_mamba2_decode_speedup": 6.45,
-    "v17_mamba2_prefill_8k_ms": 40.9704,
-    "v17_mamba2_prefill_8k_speedup": 6.05,
-    "v17_mamba2_state_vs_mha_8k": "256x smaller (256 KiB constant)",
-    "v17_mamba2_max_abs_err": 2.384e-07,
-    "v18_lora_m16_speedup_vs_openblas": 7.96,
-    "v18_lora_m64_gflops": 164.16,
-    "v18_lora_overhead_pct_range": "4.05% - 5.98%",
-    "v18_lora_max_nrmse": 0.003744
+  "v7_0_0_highlights_4t": {
+    "v20_sparse24_prefill_64x3072_gflops": 208.0,
+    "v20_sparse24_decode_11008x4096_speedup": 6.42,
+    "v20_sparse24_compression": 4.57,
+    "v21_butterfly_allreduce_4mb_speedup": 4.6,
+    "v21_tp4_ffn_comm_overhead_pct": "0.16% - 0.28%",
+    "v21_tp4_ffn_q8_max_abs_err": 1.79e-06,
+    "v22_llama3_128k_topk50_p09_ms": 0.0609,
+    "v22_llama3_128k_topk50_p09_speedup": 250.79,
+    "v22_llama3_128k_greedy_speedup": 1631.92,
+    "v22_sampler_max_abs_err": 2.759e-08
   },
   "end_to_end_llama3_3b_layer_4t": [
     {
@@ -125,5 +133,5 @@
       "nrmse_q4": 0.00724
     }
   ],
-  "receipt_sha256": "20e7319f33e02ba6c01be14b8a58b3ad764af42bd00dd28561e148e675d97dc5"
+  "receipt_sha256": "0f9ec68d10aac942555d62507e9eff6f1b76421efaa5445f47e51d6c35507ecd"
 }

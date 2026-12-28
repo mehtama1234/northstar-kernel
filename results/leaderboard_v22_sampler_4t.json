@@ -1,0 +1,14 @@
+{
+  "kernel": "v22_avx2_sampler",
+  "description": "128K-Vocabulary AVX2+FMA+OpenMP Fused Top-K / Top-P (Nucleus) / Temperature / Repetition-Penalty Logit Sampler",
+  "threads": 4,
+  "all_verified": true,
+  "results": [
+    {"workload":"mistral_32k_topk50_p09","impl":"naive_scalar_sort_fp32","V":32000,"top_k":50,"top_p":0.90,"temperature":0.80,"rep_penalty":1.15,"n_recent":128,"threads":1,"nucleus_size":15,"median_ms":3.3958,"speedup_vs_naive":1.00,"tokens_per_sec":294.5,"top1_match":true,"topk_id_agreement_pct":100.00,"max_abs_err":8.938e-08,"finite_ok":true,"verified":true,"sampled_token":20241},
+    {"workload":"mistral_32k_topk50_p09","impl":"v22_avx2_sampler_omp","V":32000,"top_k":50,"top_p":0.90,"temperature":0.80,"rep_penalty":1.15,"n_recent":128,"threads":4,"nucleus_size":15,"median_ms":0.0486,"speedup_vs_naive":69.82,"tokens_per_sec":20560.9,"top1_match":true,"topk_id_agreement_pct":100.00,"max_abs_err":2.759e-08,"finite_ok":true,"verified":true,"sampled_token":20241},
+    {"workload":"llama3_128k_topk50_p09","impl":"naive_scalar_sort_fp32","V":128256,"top_k":50,"top_p":0.90,"temperature":0.80,"rep_penalty":1.15,"n_recent":128,"threads":1,"nucleus_size":34,"median_ms":15.2632,"speedup_vs_naive":1.00,"tokens_per_sec":65.5,"top1_match":true,"topk_id_agreement_pct":100.00,"max_abs_err":1.268e-07,"finite_ok":true,"verified":true,"sampled_token":17003},
+    {"workload":"llama3_128k_topk50_p09","impl":"v22_avx2_sampler_omp","V":128256,"top_k":50,"top_p":0.90,"temperature":0.80,"rep_penalty":1.15,"n_recent":128,"threads":4,"nucleus_size":34,"median_ms":0.0609,"speedup_vs_naive":250.79,"tokens_per_sec":16431.3,"top1_match":true,"topk_id_agreement_pct":100.00,"max_abs_err":2.427e-08,"finite_ok":true,"verified":true,"sampled_token":17003},
+    {"workload":"llama3_128k_greedy","impl":"naive_scalar_sort_fp32","V":128256,"top_k":1,"top_p":1.00,"temperature":0.00,"rep_penalty":1.15,"n_recent":128,"threads":1,"nucleus_size":1,"median_ms":15.3726,"speedup_vs_naive":1.00,"tokens_per_sec":65.1,"top1_match":true,"topk_id_agreement_pct":100.00,"max_abs_err":0.000e+00,"finite_ok":true,"verified":true,"sampled_token":116250},
+    {"workload":"llama3_128k_greedy","impl":"v22_avx2_sampler_omp","V":128256,"top_k":1,"top_p":1.00,"temperature":0.00,"rep_penalty":1.15,"n_recent":128,"threads":4,"nucleus_size":1,"median_ms":0.0094,"speedup_vs_naive":1631.92,"tokens_per_sec":106157.1,"top1_match":true,"topk_id_agreement_pct":100.00,"max_abs_err":0.000e+00,"finite_ok":true,"verified":true,"sampled_token":116250}
+  ]
+}

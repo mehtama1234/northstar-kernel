@@ -18,3 +18,6 @@ scripts/bench_v14_mla
 scripts/bench_v15_ternary
 scripts/bench_v17_mamba2
 scripts/bench_v18_lora
+scripts/bench_v20_sparse24
+scripts/bench_v21_tp_allreduce
+scripts/bench_v22_sampler

@@ -23,7 +23,7 @@ PYTHONPATH="$ROOT/python" python3 python/tests/test_server_e2e.py
 echo "=== [Gate 5/8] Graph Fusion Compiler & Live Lowering Test ==="
 PYTHONPATH="$ROOT/python" python3 python/tests/test_graph_compiler.py
 
-echo "=== [Gate 6/8] Verify All 19 JSON Leaderboards ==="
+echo "=== [Gate 6/8] Verify All 22 JSON Leaderboards ==="
 for f in results/leaderboard_1t.json results/leaderboard_4t.json results/leaderboard_v4_4t.json \
          results/leaderboard_v5_4t.json results/leaderboard_attn_4t.json \
          results/leaderboard_llama3_layer_4t.json results/leaderboard_v7_paged_kv_4t.json \
@@ -32,7 +32,9 @@ for f in results/leaderboard_1t.json results/leaderboard_4t.json results/leaderb
          results/leaderboard_v11_gguf_e2e.json results/leaderboard_v12_scheduler_4t.json \
          results/leaderboard_v13_autotuner.json results/leaderboard_v14_mla_4t.json \
          results/leaderboard_v15_ternary_4t.json results/leaderboard_v16_compiler.json \
-         results/leaderboard_v17_mamba2_4t.json results/leaderboard_v18_lora_4t.json; do
+         results/leaderboard_v17_mamba2_4t.json results/leaderboard_v18_lora_4t.json \
+         results/leaderboard_v20_sparse24_4t.json results/leaderboard_v21_tp_allreduce_4t.json \
+         results/leaderboard_v22_sampler_4t.json; do
     python3 -m json.tool "$f" > /dev/null
     echo "  [OK] $f"
 done
@@ -58,4 +60,4 @@ assert actual == claimed, f'Mismatch: {actual} != {claimed}'
 print(f'  [OK] {p} ({d[\"schema\"]}, sha256={claimed[:16]}...)')
 "
 
-echo "=== ALL 8 NORTHSTAR-KERNEL v6.0.0 GATES PASSED ==="
+echo "=== ALL 8 NORTHSTAR-KERNEL v7.0.0 GATES PASSED ==="
