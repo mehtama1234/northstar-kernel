@@ -4,9 +4,10 @@ NorthStar-Kernel — Reproducible Zero-CDN Silicon Roofline & Verification Dashb
 
 Reads ONLY real verified JSON files under `results/` (zero invented numbers) and writes
 a completely self-contained HTML/CSS/SVG/JS dashboard to `site/index.html`.
-Automatically includes optional v17–v33 leaderboards (Mamba-2, LoRA, Sparse 2:4,
+Automatically includes optional v17–v37 leaderboards (Mamba-2, LoRA, Sparse 2:4,
 TP-4 AllReduce, 128K Sampler, QLoRA, ViT, Audio, Vector Search, Compiler Matrix,
-DiT Flow-Matching, VLA Control Head, MXFP8, Ring Attention)
+DiT Flow-Matching, VLA Control Head, MXFP8, Ring Attention, Native Sparse Attention,
+MXFP4 E2M1, ASan+UBSan Edge-Case Sanitizer Audit)
 when present under `results/`.
 """
 
@@ -59,6 +60,9 @@ OPTIONAL_SPECS: list[tuple[str, str, str, list[str]]] = [
     ("v30", "v29-v33", "v30_vla_action_head", ["leaderboard_v30_vla_4t.json"]),
     ("v32", "v29-v33", "v32_mxfp8_avx2", ["leaderboard_v32_mxfp8_4t.json"]),
     ("v33", "v29-v33", "v33_ring_attn_avx2", ["leaderboard_v33_ring_attn_4t.json"]),
+    ("v35", "v35-v37", "v35_native_sparse_attn", ["leaderboard_v35_nsa_4t.json"]),
+    ("v36", "v35-v37", "v36_mxfp4_e2m1_avx2", ["leaderboard_v36_mxfp4_4t.json"]),
+    ("v37", "v35-v37", "v37_asan_ubsan_audit", ["leaderboard_v37_sanitizer_audit.json"]),
 ]
 
 OPTIONAL_FILES = [spec[3][0] for spec in OPTIONAL_SPECS]
@@ -107,6 +111,7 @@ def _pick_throughput(item: dict[str, Any]) -> tuple[float | None, str]:
         ("effective_gflops", "GF/s"),
         ("v32_gflops", "GF/s"),
         ("v33_gflops", "GF/s"),
+        ("v35_nsa_gflops", "GF/s"),
         ("tokens_per_sec", "tok/s"),
         ("tok_per_sec_v17", "tok/s"),
         ("tok_per_sec", "tok/s"),
@@ -114,6 +119,7 @@ def _pick_throughput(item: dict[str, Any]) -> tuple[float | None, str]:
         ("v29_gb_s", "GB/s"),
         ("v32_gb_s", "GB/s"),
         ("v33_gb_s", "GB/s"),
+        ("v35_active_kv_gb_s", "GB/s"),
         ("effective_gb_s", "GB/s"),
         ("gb_s", "GB/s"),
         ("bus_bw_gbs", "GB/s"),
@@ -135,6 +141,7 @@ def _pick_throughput(item: dict[str, Any]) -> tuple[float | None, str]:
 def _pick_speedup(item: dict[str, Any]) -> float | None:
     preferred = [
         "clang_vs_gcc_speedup",
+        "speedup_vs_v6_dense",
         "speedup_vs_openblas_fp32",
         "speedup_vs_openblas_unfused",
         "speedup_vs_naive",
@@ -302,6 +309,7 @@ def extract_optional_milestone_rows(
                     "v30_ms",
                     "v32_ms",
                     "v33_ms",
+                    "v35_nsa_ms",
                     "mxfp8_ms",
                     "ring_ms",
                     "ring_attn_ms",
@@ -321,7 +329,21 @@ def extract_optional_milestone_rows(
                 passed = item.get("all_passed", True)
 
             # Build informative notes
-            if milestone == "v28" and "gcc_ms" in item and "clang_ms" in item:
+            if milestone == "v35" and "v6_dense_ms" in item:
+                notes = (
+                    f"Dense {fmt_num(item['v6_dense_ms'], 3)} ms -> NSA {fmt_num(item.get('v35_nsa_ms'), 3)} ms · "
+                    f"{fmt_num(item.get('kv_token_reduction'), 2)}x KV reduction · "
+                    f"Top-K {fmt_num(item.get('topk_agreement_pct'), 1)}%"
+                )
+            elif milestone == "v36" and item.get("compression_ratio_vs_fp32") is not None:
+                notes = (
+                    f"MXFP4 {fmt_num(item['compression_ratio_vs_fp32'], 2)}x vs FP32 "
+                    f"({fmt_num(item.get('weight_bytes_mb'), 2)} MB) · "
+                    f"{fmt_num(item.get('speedup_vs_unfused'), 1)}x vs unfused"
+                )
+            elif milestone == "v37" and item.get("notes"):
+                notes = str(item["notes"])
+            elif milestone == "v28" and "gcc_ms" in item and "clang_ms" in item:
                 notes = (
                     f"[{item.get('suite', '')}] GCC {fmt_num(item['gcc_ms'], 3)} ms vs "
                     f"Clang {fmt_num(item['clang_ms'], 3)} ms ({item.get('faster_compiler', '')})"
@@ -1134,6 +1156,7 @@ def build_payload() -> dict[str, Any]:
         "has_v20_v24": "v20-v24" in present_cats,
         "has_v26_v28": "v26-v28" in present_cats,
         "has_v29_v33": "v29-v33" in present_cats,
+        "has_v35_v37": "v35-v37" in present_cats,
         "inventory": inventory,
     }
 
@@ -1408,7 +1431,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <section class="panel" aria-label="Filterable Kernel Leaderboard">
     <div class="panel-head">
       <div>
-        <h2 class="panel-title">Verified Kernel Milestone Leaderboard (v0–v33)</h2>
+        <h2 class="panel-title">Verified Kernel Milestone Leaderboard (v0–v37)</h2>
         <p class="panel-sub" id="row-count-label">Loading verified rows…</p>
       </div>
       <div class="tabs" id="cat-tabs">
@@ -1534,13 +1557,14 @@ const DATA = __DASHBOARD_DATA__;
     </div>
   `).join("");
 
-  // Optional v17-v33 category tabs
+  // Optional v17-v37 category tabs
   const catTabs = document.getElementById("cat-tabs");
   const optTabs = [
     [DATA.has_v17_v18, "v17-v18", "v17–v18 Mamba2/LoRA"],
     [DATA.has_v20_v24, "v20-v24", "v20–v24 Sparse/TP/Sampler/QLoRA/ViT"],
     [DATA.has_v26_v28, "v26-v28", "v26–v28 Audio/Vec/Compiler"],
     [DATA.has_v29_v33, "v29-v33", "v29–v33 DiT/VLA/MXFP8/RingAttn"],
+    [DATA.has_v35_v37, "v35-v37", "v35–v37 NSA/MXFP4/Sanitizer"],
   ];
   optTabs.forEach(([enabled, cat, label]) => {
     if (!enabled) return;
@@ -1863,7 +1887,7 @@ def main() -> None:
     print(f"     Release: {payload['release']} | Rows: {len(payload['rows'])} | Pinned SHA-256: {len(payload['pinned_artifacts_sha256'])}")
     print(f"     Receipt SHA-256 verified: {payload['receipt_verification']['match']} ({payload['receipt_verification']['claimed_sha256'][:16]}...)")
     opt_loaded = [i["file"] for i in payload["inventory"] if i["optional"] and i["present"]]
-    print(f"     Optional v17–v33 ingested ({len(opt_loaded)}): {opt_loaded if opt_loaded else 'none present yet'}")
+    print(f"     Optional v17–v37 ingested ({len(opt_loaded)}): {opt_loaded if opt_loaded else 'none present yet'}")
 
 
 if __name__ == "__main__":

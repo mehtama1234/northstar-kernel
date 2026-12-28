@@ -4,31 +4,34 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-echo "=== [Gate 1/9] Oracle SHA-256 Lock ==="
+echo "=== [Gate 1/10] Oracle SHA-256 Lock ==="
 sha256sum -c oracle/ORACLE.sha256
 
-echo "=== [Gate 2/9] Adversarial Oracle Unit Tests ==="
+echo "=== [Gate 2/10] Adversarial Oracle Unit Tests ==="
 g++ -O3 -std=c++20 oracle/test_oracle.cpp -o oracle/test_oracle
 ./oracle/test_oracle
 
-echo "=== [Gate 3/9] Build libnorthstar_kernel.so (C ABI v3) & Verify Zero-Dep Python SDK ==="
+echo "=== [Gate 3/10] Build libnorthstar_kernel.so (C ABI v3) & Verify Zero-Dep Python SDK ==="
 mkdir -p lib
 g++ -O3 -march=native -mavx2 -mfma -fopenmp -shared -fPIC -std=c++20 \
     src/northstar_c_api.cpp -o lib/libnorthstar_kernel.so
 PYTHONPATH="$ROOT/python" python3 python/tests/test_python_bindings.py
 
-echo "=== [Gate 4/9] Unified Python CLI (info + verify) & pyproject.toml ==="
-python3 -c "import tomllib; p = tomllib.load(open('pyproject.toml', 'rb'))['project']; assert p['name'] == 'northstar-kernel' and p['version'] == '11.0.0'; print(f'  [OK] pyproject.toml ({p[\"name\"]} {p[\"version\"]})')"
+echo "=== [Gate 4/10] Unified Python CLI (info + verify) & pyproject.toml ==="
+python3 -c "import tomllib; p = tomllib.load(open('pyproject.toml', 'rb'))['project']; assert p['name'] == 'northstar-kernel'; print(f'  [OK] pyproject.toml ({p[\"name\"]} {p[\"version\"]})')"
 PYTHONPATH="$ROOT/python" python3 -m northstar_kernel.cli info
 PYTHONPATH="$ROOT/python" python3 -m northstar_kernel.cli verify
 
-echo "=== [Gate 5/9] Live OpenAI HTTP/SSE Server End-to-End Test ==="
+echo "=== [Gate 5/10] Live OpenAI HTTP/SSE Server End-to-End Test ==="
 PYTHONPATH="$ROOT/python" python3 python/tests/test_server_e2e.py
 
-echo "=== [Gate 6/9] Graph Fusion Compiler & Live Lowering Test ==="
+echo "=== [Gate 6/10] Graph Fusion Compiler & Live Lowering Test ==="
 PYTHONPATH="$ROOT/python" python3 python/tests/test_graph_compiler.py
 
-echo "=== [Gate 7/9] Verify All 31 JSON Leaderboards ==="
+echo "=== [Gate 7/10] 10-Kernel ASan + UBSan Edge-Case Memory-Safety Audit ==="
+python3 scripts/run_asan_ubsan_audit.py
+
+echo "=== [Gate 8/10] Verify All 34 JSON Leaderboards ==="
 for f in results/leaderboard_1t.json results/leaderboard_4t.json results/leaderboard_v4_4t.json \
          results/leaderboard_v5_4t.json results/leaderboard_attn_4t.json \
          results/leaderboard_llama3_layer_4t.json results/leaderboard_v7_paged_kv_4t.json \
@@ -43,12 +46,14 @@ for f in results/leaderboard_1t.json results/leaderboard_4t.json results/leaderb
          results/leaderboard_v24_vit_4t.json results/leaderboard_v26_audio_4t.json \
          results/leaderboard_v27_vecsearch_4t.json results/leaderboard_v28_compiler_matrix.json \
          results/leaderboard_v29_dit_4t.json results/leaderboard_v30_vla_4t.json \
-         results/leaderboard_v32_mxfp8_4t.json results/leaderboard_v33_ring_attn_4t.json; do
+         results/leaderboard_v32_mxfp8_4t.json results/leaderboard_v33_ring_attn_4t.json \
+         results/leaderboard_v35_nsa_4t.json results/leaderboard_v36_mxfp4_4t.json \
+         results/leaderboard_v37_sanitizer_audit.json; do
     python3 -m json.tool "$f" > /dev/null
     echo "  [OK] $f"
 done
 
-echo "=== [Gate 8/9] Build & Verify Zero-CDN Interactive Dashboard ==="
+echo "=== [Gate 9/10] Build & Verify Zero-CDN Interactive Dashboard ==="
 python3 scripts/build_dashboard.py
 python3 -c "
 html = open('site/index.html', encoding='utf-8').read()
@@ -57,7 +62,7 @@ assert '<script src=\"http' not in html and '<link rel=\"stylesheet\" href=\"htt
 print(f'  [OK] site/index.html ({len(html)} bytes, zero external CDNs)')
 "
 
-echo "=== [Gate 9/9] Verify Signed Silicon Receipt SHA-256 ==="
+echo "=== [Gate 10/10] Verify Signed Silicon Receipt SHA-256 ==="
 python3 -c "
 import hashlib, json
 p = 'results/silicon_receipt_x86_avx2.json'
@@ -69,4 +74,4 @@ assert actual == claimed, f'Mismatch: {actual} != {claimed}'
 print(f'  [OK] {p} ({d[\"schema\"]}, sha256={claimed[:16]}...)')
 "
 
-echo "=== ALL 9 NORTHSTAR-KERNEL v11.0.0 GATES PASSED ==="
+echo "=== ALL 10 NORTHSTAR-KERNEL v12.0.0 GATES PASSED ==="

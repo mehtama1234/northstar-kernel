@@ -1,0 +1,15 @@
+{
+  "track": "Track 1 — DeepSeek Native Sparse Attention (NSA) Tri-Branch Hardware-Aligned Decode (v35_native_sparse_attn)",
+  "kernel": "v35_native_sparse_attn",
+  "baseline_kernel": "v6_flash_attn_rope::flash_gqa_attn_avx2_omp",
+  "geometry": {"H": 24, "KVH": 8, "HD": 128, "group_size": 3},
+  "nsa_config": {"B_cmp": 64, "B_sel": 64, "K_sel": 16, "W_win": 512},
+  "threads": 4,
+  "tolerances": {"max_abs_err": 1.00e-05, "nrmse": 1.00e-06, "topk_agreement_pct": 100.0},
+  "all_passed": true,
+  "stages": [
+    {"stage":"nsa_decode_4k","seq_kv":4096,"H":24,"KVH":8,"HD":128,"coarse_tokens":64,"selected_fine_tokens":1024,"window_tokens":512,"active_kv_tokens":1600,"kv_token_reduction":2.56,"dense_kv_mb":32.00,"active_kv_mb":12.50,"v6_dense_ms":1.0586,"v35_nsa_ms":0.2848,"speedup_vs_v6_dense":3.72,"v6_dense_gflops":47.55,"v35_nsa_gflops":69.03,"v35_active_kv_gb_s":46.02,"max_abs_err":4.470e-08,"max_rel_err":2.378e-04,"nrmse":3.854e-07,"nan_or_inf":0,"topk_matched":128,"topk_total":128,"topk_agreement_pct":100.0,"passed":true},
+    {"stage":"nsa_decode_8k","seq_kv":8192,"H":24,"KVH":8,"HD":128,"coarse_tokens":128,"selected_fine_tokens":1024,"window_tokens":512,"active_kv_tokens":1664,"kv_token_reduction":4.92,"dense_kv_mb":64.00,"active_kv_mb":13.00,"v6_dense_ms":2.4189,"v35_nsa_ms":0.2998,"speedup_vs_v6_dense":8.07,"v6_dense_gflops":41.62,"v35_nsa_gflops":68.21,"v35_active_kv_gb_s":45.47,"max_abs_err":4.098e-08,"max_rel_err":5.512e-04,"nrmse":4.104e-07,"nan_or_inf":0,"topk_matched":128,"topk_total":128,"topk_agreement_pct":100.0,"passed":true},
+    {"stage":"nsa_decode_16k","seq_kv":16384,"H":24,"KVH":8,"HD":128,"coarse_tokens":256,"selected_fine_tokens":1024,"window_tokens":512,"active_kv_tokens":1792,"kv_token_reduction":9.14,"dense_kv_mb":128.00,"active_kv_mb":14.00,"v6_dense_ms":5.3460,"v35_nsa_ms":0.3699,"speedup_vs_v6_dense":14.45,"v6_dense_gflops":37.66,"v35_nsa_gflops":59.54,"v35_active_kv_gb_s":39.69,"max_abs_err":4.098e-08,"max_rel_err":4.929e-04,"nrmse":4.268e-07,"nan_or_inf":0,"topk_matched":128,"topk_total":128,"topk_agreement_pct":100.0,"passed":true}
+  ]
+}

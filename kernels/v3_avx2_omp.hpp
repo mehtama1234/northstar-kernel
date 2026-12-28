@@ -146,6 +146,15 @@ inline void q8_matmul(
             Y[static_cast<size_t>(m + 3) * N + n + 1] = hsum256_ps(c31);
         }
     }
+    if (n_blocks * 2 < N) {
+        const int n_tail = n_blocks * 2;
+        const Q8Block* wt = W_q8 + static_cast<size_t>(n_tail) * nb;
+        for (int m = 0; m < m_blocks * 4; ++m) {
+            northstar::kernels::v1::q8_matmul(
+                1, 1, K, X + static_cast<size_t>(m) * K, wt, Y + static_cast<size_t>(m) * N + n_tail
+            );
+        }
+    }
     if (m_blocks * 4 < M) {
         northstar::kernels::v2::q8_matmul(
             M - m_blocks * 4, N, K,
