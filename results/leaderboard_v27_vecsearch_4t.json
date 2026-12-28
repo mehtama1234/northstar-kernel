@@ -1,0 +1,19 @@
+{
+  "kernel": "v27_avx2_vecsearch",
+  "description": "High-Throughput Dense Vector Search Engine (FP32 AVX2+FMA, Int8 AVX2 maddubs, 1-Bit Binary POPCNT + FP32 Rescore) for 100k x 768-dim Embeddings",
+  "threads": 4,
+  "n_docs": 100000,
+  "dim": 768,
+  "top_k": 10,
+  "n_queries": 10,
+  "rescore_k": 200,
+  "oracle_top10_cos_min": 0.8488,
+  "oracle_top1_cos_max": 0.8757,
+  "all_verified": true,
+  "results": [
+    {"impl":"naive_scalar_fp32","threads":1,"N_docs":100000,"D":768,"K":10,"rescore_k":0,"median_ms":128.4391,"qps":7.79,"speedup_vs_naive":1.00,"corpus_ram_mb":307.20,"compression_ratio":1.0,"max_abs_err":8.396e-07,"mean_recall_at_10":1.0000,"recall_at_10_pct":100.00,"verified":true},
+    {"impl":"vecsearch_fp32_avx2_omp","threads":4,"N_docs":100000,"D":768,"K":10,"rescore_k":0,"median_ms":23.5901,"qps":42.39,"speedup_vs_naive":5.44,"corpus_ram_mb":307.20,"compression_ratio":1.0,"max_abs_err":6.009e-08,"mean_recall_at_10":1.0000,"recall_at_10_pct":100.00,"verified":true},
+    {"impl":"vecsearch_int8_avx2_omp","threads":4,"N_docs":100000,"D":768,"K":10,"rescore_k":0,"median_ms":6.3082,"qps":158.52,"speedup_vs_naive":20.36,"corpus_ram_mb":76.80,"compression_ratio":4.0,"max_abs_err":1.597e-03,"mean_recall_at_10":0.9700,"recall_at_10_pct":97.00,"verified":true},
+    {"impl":"vecsearch_binary_rescore_avx2_omp","threads":4,"N_docs":100000,"D":768,"K":10,"rescore_k":200,"median_ms":0.3670,"qps":2724.44,"speedup_vs_naive":349.92,"corpus_ram_mb":9.60,"compression_ratio":32.0,"max_abs_err":6.009e-08,"mean_recall_at_10":1.0000,"recall_at_10_pct":100.00,"verified":true}
+  ]
+}

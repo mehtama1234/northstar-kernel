@@ -4,8 +4,9 @@ NorthStar-Kernel — Reproducible Zero-CDN Silicon Roofline & Verification Dashb
 
 Reads ONLY real verified JSON files under `results/` (zero invented numbers) and writes
 a completely self-contained HTML/CSS/SVG/JS dashboard to `site/index.html`.
-Automatically includes `leaderboard_v17_mamba2_4t.json` and `leaderboard_v18_lora_4t.json`
-when present.
+Automatically includes optional v17–v28 leaderboards (Mamba-2, LoRA, Sparse 2:4,
+TP-4 AllReduce, 128K Sampler, QLoRA, ViT, Audio, Vector Search, Compiler Matrix)
+when present under `results/`.
 """
 
 from __future__ import annotations
@@ -41,10 +42,21 @@ REQUIRED_FILES = [
     "silicon_receipt_x86_avx2.json",
 ]
 
-OPTIONAL_FILES = [
-    "leaderboard_v17_mamba2_4t.json",
-    "leaderboard_v18_lora_4t.json",
+# Each spec: (milestone, category, default_impl, candidate_filenames)
+OPTIONAL_SPECS: list[tuple[str, str, str, list[str]]] = [
+    ("v17", "v17-v18", "v17_mamba2_ssd", ["leaderboard_v17_mamba2_4t.json"]),
+    ("v18", "v17-v18", "v18_fused_lora", ["leaderboard_v18_lora_4t.json"]),
+    ("v20", "v20-v24", "v20_sparse24_q4", ["leaderboard_v20_sparse24_4t.json", "leaderboard_v20_sparse24.json"]),
+    ("v21", "v20-v24", "v21_tp_allreduce", ["leaderboard_v21_tp_allreduce_4t.json", "leaderboard_v21_tp_allreduce.json"]),
+    ("v22", "v20-v24", "v22_avx2_sampler", ["leaderboard_v22_sampler_4t.json", "leaderboard_v22_sampler.json"]),
+    ("v23", "v20-v24", "v23_qlora_adamw", ["leaderboard_v23_qlora_4t.json", "leaderboard_v23_qlora.json"]),
+    ("v24", "v20-v24", "v24_vit_avx2", ["leaderboard_v24_vit_4t.json", "leaderboard_v24_vit.json"]),
+    ("v26", "v26-v28", "v26_audio_avx2", ["leaderboard_v26_audio_4t.json", "leaderboard_v26_audio.json"]),
+    ("v27", "v26-v28", "v27_vecsearch_avx2", ["leaderboard_v27_vecsearch_4t.json", "leaderboard_v27_vecsearch.json"]),
+    ("v28", "v26-v28", "v28_compiler_matrix", ["leaderboard_v28_compiler_matrix.json", "leaderboard_v28_compiler_matrix_4t.json"]),
 ]
+
+OPTIONAL_FILES = [spec[3][0] for spec in OPTIONAL_SPECS]
 
 
 def load_json(path: Path) -> dict[str, Any] | None:
@@ -76,70 +88,228 @@ def fmt_num(val: Any, digits: int = 2) -> str:
     return f"{v:.{digits}f}"
 
 
+def _pick_first_num(item: dict[str, Any], keys: list[str]) -> float | None:
+    for k in keys:
+        v = item.get(k)
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            return float(v)
+    return None
+
+
+def _pick_throughput(item: dict[str, Any]) -> tuple[float | None, str]:
+    candidates: list[tuple[str, str]] = [
+        ("gflops", "GF/s"),
+        ("effective_gflops", "GF/s"),
+        ("tokens_per_sec", "tok/s"),
+        ("tok_per_sec_v17", "tok/s"),
+        ("tok_per_sec", "tok/s"),
+        ("tok_s", "tok/s"),
+        ("effective_gb_s", "GB/s"),
+        ("bus_bw_gbs", "GB/s"),
+        ("alg_bw_gbs", "GB/s"),
+        ("img_per_sec_e2e", "img/s"),
+        ("qps", "QPS"),
+        ("queries_per_sec", "QPS"),
+        ("realtime_factor", "xRT"),
+        ("rtf", "RTF"),
+    ]
+    for key, unit in candidates:
+        v = item.get(key)
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            return float(v), unit
+    return None, ""
+
+
+def _pick_speedup(item: dict[str, Any]) -> float | None:
+    preferred = [
+        "clang_vs_gcc_speedup",
+        "speedup_vs_openblas_fp32",
+        "speedup_vs_openblas_unfused",
+        "speedup_vs_naive",
+        "speedup_vs_scalar",
+        "speedup_vs_unfused",
+        "speedup_vs_q8_exact",
+        "e2e_block_speedup",
+        "core_4stage_speedup",
+        "speedup",
+    ]
+    for key in preferred:
+        v = item.get(key)
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            return float(v)
+    for k, v in item.items():
+        if "speedup" in k and isinstance(v, (int, float)) and not isinstance(v, bool):
+            return float(v)
+    return None
+
+
+def _pick_error(item: dict[str, Any]) -> tuple[float | None, str]:
+    for key, kind in [
+        ("nrmse", "NRMSE"),
+        ("e2e_nrmse", "NRMSE"),
+        ("da_nrmse", "NRMSE"),
+        ("max_abs_err", "MaxAbs"),
+        ("e2e_max_abs_err", "MaxAbs"),
+        ("max_abs_err_p", "MaxAbs"),
+    ]:
+        v = item.get(key)
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            return float(v), kind
+    return None, ""
+
+
 def extract_optional_milestone_rows(
     data: dict[str, Any], milestone: str, category: str, default_impl: str
 ) -> list[dict[str, Any]]:
-    """Flexibly extract rows from optional v17/v18 JSON leaderboards when present."""
+    """Flexibly extract rows from optional v17–v28 JSON leaderboards when present."""
     rows: list[dict[str, Any]] = []
-    items = data.get("results") or data.get("scenarios") or data.get("benchmarks") or []
-    if not isinstance(items, list):
+
+    # Special handling for v24 ViT (model E2E + per-stage breakdown)
+    if milestone == "v24" and isinstance(data.get("results"), list):
+        for item in data["results"]:
+            if not isinstance(item, dict):
+                continue
+            model = str(item.get("model") or "vit_model")
+            rows.append(
+                {
+                    "milestone": "v24",
+                    "category": category,
+                    "impl": "v24_vit_e2e_block",
+                    "shape": f"{model}_p{item.get('patch_size', '?')}_e2e",
+                    "split": "e2e",
+                    "ms": _pick_first_num(item, ["e2e_block_v24_ms", "core_4stage_v24_ms"]),
+                    "throughput": _pick_first_num(item, ["img_per_sec_e2e"]),
+                    "throughput_unit": "img/s" if item.get("img_per_sec_e2e") is not None else "",
+                    "speedup": _pick_first_num(item, ["e2e_block_speedup", "core_4stage_speedup"]),
+                    "err": _pick_first_num(item, ["e2e_nrmse", "e2e_max_abs_err"]),
+                    "err_kind": "NRMSE" if item.get("e2e_nrmse") is not None else "MaxAbs",
+                    "passed": bool(item.get("all_passed", item.get("e2e_passed", True))),
+                    "notes": f"Core 4-stage {fmt_num(item.get('core_4stage_speedup'))}x ({fmt_num(item.get('core_4stage_v24_ms'), 3)} ms)",
+                }
+            )
+            for st in item.get("stages", []):
+                if not isinstance(st, dict):
+                    continue
+                rows.append(
+                    {
+                        "milestone": "v24",
+                        "category": category,
+                        "impl": f"v24_vit_{st.get('stage', 'stage')}",
+                        "shape": f"{model}_{st.get('stage', 'stage')}",
+                        "split": "e2e",
+                        "ms": _pick_first_num(st, ["v24_ms", "median_ms"]),
+                        "throughput": None,
+                        "throughput_unit": "",
+                        "speedup": _pick_first_num(st, ["speedup"]),
+                        "err": _pick_first_num(st, ["nrmse", "max_abs_err"]),
+                        "err_kind": "NRMSE" if st.get("nrmse") is not None else "MaxAbs",
+                        "passed": bool(st.get("passed", True)),
+                        "notes": f"Naive {fmt_num(st.get('naive_ms'), 3)} ms -> v24 {fmt_num(st.get('v24_ms'), 3)} ms",
+                    }
+                )
         return rows
-    for idx, item in enumerate(items):
-        if not isinstance(item, dict):
-            continue
-        shape = str(
-            item.get("shape")
-            or item.get("scenario")
-            or item.get("workload")
-            or item.get("name")
-            or f"case_{idx}"
-        )
-        impl = str(
-            item.get("impl")
-            or item.get("variant")
-            or item.get("mode")
-            or item.get("kernel")
-            or default_impl
-        )
-        split = str(item.get("split") or "e2e")
-        ms = (
-            item.get("median_ms")
-            or item.get("kernel_ms")
-            or item.get("latency_ms")
-            or item.get("ms")
-        )
-        gflops = item.get("gflops") or item.get("effective_gflops")
-        tok_s = item.get("tok_s") or item.get("tok_per_sec")
-        speedup = None
-        for k, v in item.items():
-            if "speedup" in k and isinstance(v, (int, float)):
-                speedup = float(v)
-                break
-        err_val = item.get("nrmse")
-        err_kind = "NRMSE"
-        if err_val is None:
-            err_val = item.get("max_abs_err")
-            err_kind = "MaxAbs"
-        passed = item.get("verified")
-        if passed is None:
-            passed = item.get("passed", True)
-        rows.append(
-            {
-                "milestone": milestone,
-                "category": category,
-                "impl": impl,
-                "shape": shape,
-                "split": split,
-                "ms": float(ms) if isinstance(ms, (int, float)) else None,
-                "throughput": float(gflops) if isinstance(gflops, (int, float)) else (float(tok_s) if isinstance(tok_s, (int, float)) else None),
-                "throughput_unit": "GF/s" if isinstance(gflops, (int, float)) else ("tok/s" if isinstance(tok_s, (int, float)) else ""),
-                "speedup": speedup,
-                "err": float(err_val) if isinstance(err_val, (int, float)) else None,
-                "err_kind": err_kind,
-                "passed": bool(passed),
-                "notes": str(data.get("track") or data.get("kernel") or milestone),
-            }
-        )
+
+    # Collect all result lists (handles standard `results`/`scenarios`/`benchmarks`/`stages` plus multi-list schemas like v21/v23)
+    list_sources: list[tuple[str, list[Any]]] = []
+    for key in ("results", "scenarios", "benchmarks", "workloads", "stages"):
+        val = data.get(key)
+        if isinstance(val, list) and val and isinstance(val[0], dict):
+            list_sources.append((key, val))
+    if not list_sources:
+        for k, val in data.items():
+            if k.endswith("_results") and isinstance(val, list) and val and isinstance(val[0], dict):
+                list_sources.append((k, val))
+
+    for src_key, items in list_sources:
+        for idx, item in enumerate(items):
+            if not isinstance(item, dict):
+                continue
+            shape = str(
+                item.get("shape")
+                or item.get("scenario")
+                or item.get("workload")
+                or item.get("payload")
+                or item.get("stage")
+                or item.get("model")
+                or item.get("name")
+                or (
+                    f"{item['N_docs']}x{item['D']}_top{item.get('K', 10)}"
+                    if "N_docs" in item and "D" in item
+                    else f"{src_key}_{idx}"
+                )
+            )
+            impl = str(
+                item.get("impl")
+                or item.get("variant")
+                or item.get("mode")
+                or item.get("kernel")
+                or (f"v26_audio_{item['stage']}" if milestone == "v26" and "stage" in item else default_impl)
+            )
+            split = str(item.get("split") or "e2e")
+            ms = _pick_first_num(
+                item,
+                [
+                    "median_ms",
+                    "v17_avx2_omp_ms",
+                    "v26_ms",
+                    "v27_ms",
+                    "kernel_ms",
+                    "latency_ms",
+                    "ms",
+                ],
+            )
+            tp_val, tp_unit = _pick_throughput(item)
+            speedup = _pick_speedup(item)
+            err_val, err_kind = _pick_error(item)
+            passed = item.get("verified")
+            if passed is None:
+                passed = item.get("passed")
+            if passed is None:
+                passed = item.get("all_passed", True)
+
+            # Build informative notes
+            if milestone == "v28" and "gcc_ms" in item and "clang_ms" in item:
+                notes = (
+                    f"[{item.get('suite', '')}] GCC {fmt_num(item['gcc_ms'], 3)} ms vs "
+                    f"Clang {fmt_num(item['clang_ms'], 3)} ms ({item.get('faster_compiler', '')})"
+                )
+            elif milestone == "v26" and "scalar_ms" in item:
+                rtf = data.get("real_time_factor_v26")
+                rtf_txt = f" · RTF {fmt_num(rtf, 1)}x" if isinstance(rtf, (int, float)) else ""
+                notes = f"Scalar {fmt_num(item['scalar_ms'], 2)} ms -> v26 {fmt_num(item.get('v26_ms'), 3)} ms{rtf_txt}"
+            elif milestone == "v27" and item.get("recall_at_10_pct") is not None:
+                notes = (
+                    f"Recall@10 {fmt_num(item['recall_at_10_pct'], 1)}% · "
+                    f"RAM {fmt_num(item.get('corpus_ram_mb'), 1)} MB ({fmt_num(item.get('compression_ratio'), 2)}x)"
+                )
+            elif milestone == "v17" and item.get("state_compression_vs_mha") is not None:
+                notes = f"State {fmt_num(item['state_compression_vs_mha'])}x vs MHA KV · {item.get('mode', '')}"
+            elif milestone == "v20" and item.get("compression_ratio_vs_fp32") is not None:
+                notes = f"2:4 Sparse {fmt_num(item['compression_ratio_vs_fp32'])}x vs FP32 ({fmt_num(item.get('weight_bytes_mb'))} MB)"
+            elif milestone == "v21" and item.get("comm_overhead_pct") is not None:
+                notes = f"TP-4 AllReduce comm overhead {fmt_num(item['comm_overhead_pct'])}%"
+            elif milestone == "v22" and item.get("topk_id_agreement_pct") is not None:
+                notes = f"V={item.get('V', '?')} · Top-K match {fmt_num(item['topk_id_agreement_pct'])}%"
+            else:
+                notes = str(data.get("track") or data.get("kernel") or src_key or milestone)
+
+            rows.append(
+                {
+                    "milestone": milestone,
+                    "category": category,
+                    "impl": impl,
+                    "shape": shape,
+                    "split": split,
+                    "ms": ms,
+                    "throughput": tp_val,
+                    "throughput_unit": tp_unit,
+                    "speedup": speedup,
+                    "err": err_val,
+                    "err_kind": err_kind,
+                    "passed": bool(passed),
+                    "notes": notes,
+                }
+            )
     return rows
 
 
@@ -147,31 +317,62 @@ def build_payload() -> dict[str, Any]:
     loaded: dict[str, dict[str, Any]] = {}
     inventory: list[dict[str, Any]] = []
 
-    for fname in REQUIRED_FILES + OPTIONAL_FILES:
+    for fname in REQUIRED_FILES:
         fpath = RESULTS_DIR / fname
-        is_opt = fname in OPTIONAL_FILES
         data = load_json(fpath)
-        if data is not None:
-            loaded[fname] = data
+        if data is None:
             inventory.append(
                 {
                     "file": f"results/{fname}",
+                    "present": False,
+                    "optional": False,
+                    "bytes": 0,
+                }
+            )
+            raise FileNotFoundError(f"Required result file missing: {fpath}")
+        loaded[fname] = data
+        inventory.append(
+            {
+                "file": f"results/{fname}",
+                "present": True,
+                "optional": False,
+                "bytes": fpath.stat().st_size,
+            }
+        )
+
+    optional_loaded: dict[str, dict[str, Any]] = {}
+    for milestone, _cat, _impl, candidates in OPTIONAL_SPECS:
+        found_name = None
+        found_path = None
+        found_data = None
+        for cand in candidates:
+            p = RESULTS_DIR / cand
+            d = load_json(p)
+            if d is not None:
+                found_name = cand
+                found_path = p
+                found_data = d
+                break
+        if found_data is not None and found_path is not None and found_name is not None:
+            optional_loaded[milestone] = found_data
+            loaded[found_name] = found_data
+            inventory.append(
+                {
+                    "file": f"results/{found_name}",
                     "present": True,
-                    "optional": is_opt,
-                    "bytes": fpath.stat().st_size,
+                    "optional": True,
+                    "bytes": found_path.stat().st_size,
                 }
             )
         else:
             inventory.append(
                 {
-                    "file": f"results/{fname}",
+                    "file": f"results/{candidates[0]}",
                     "present": False,
-                    "optional": is_opt,
+                    "optional": True,
                     "bytes": 0,
                 }
             )
-            if not is_opt:
-                raise FileNotFoundError(f"Required result file missing: {fpath}")
 
     receipt = loaded["silicon_receipt_x86_avx2.json"]
     receipt_ok, claimed_sha, actual_sha = verify_receipt_sha256(receipt)
@@ -191,8 +392,6 @@ def build_payload() -> dict[str, Any]:
     lb15 = loaded["leaderboard_v15_ternary_4t.json"]
     lb16 = loaded["leaderboard_v16_compiler.json"]
     lb_srv = loaded["leaderboard_server_e2e.json"]
-    lb17 = loaded.get("leaderboard_v17_mamba2_4t.json")
-    lb18 = loaded.get("leaderboard_v18_lora_4t.json")
 
     highlights = receipt.get("v5_0_0_highlights_4t", {})
     llama_decode = next(
@@ -842,14 +1041,15 @@ def build_payload() -> dict[str, Any]:
             }
         )
 
-    # Optional v17 Mamba-2 & v18 LoRA
-    has_v17_v18 = False
-    if lb17 is not None:
-        has_v17_v18 = True
-        rows.extend(extract_optional_milestone_rows(lb17, "v17", "v17-v18", "v17_mamba2_ssd"))
-    if lb18 is not None:
-        has_v17_v18 = True
-        rows.extend(extract_optional_milestone_rows(lb18, "v18", "v17-v18", "v18_fused_lora"))
+    # Optional v17–v28 leaderboards (Mamba-2, LoRA, Sparse 2:4, TP-4, Sampler, QLoRA, ViT, Audio, VecSearch, Compiler Matrix)
+    present_cats: set[str] = set()
+    for milestone, category, default_impl, _candidates in OPTIONAL_SPECS:
+        opt_data = optional_loaded.get(milestone)
+        if opt_data is not None:
+            extracted = extract_optional_milestone_rows(opt_data, milestone, category, default_impl)
+            if extracted:
+                rows.extend(extracted)
+                present_cats.add(category)
 
     return {
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
@@ -872,7 +1072,9 @@ def build_payload() -> dict[str, Any]:
             "e2e": chart_e2e,
         },
         "rows": rows,
-        "has_v17_v18": has_v17_v18,
+        "has_v17_v18": "v17-v18" in present_cats,
+        "has_v20_v24": "v20-v24" in present_cats,
+        "has_v26_v28": "v26-v28" in present_cats,
         "inventory": inventory,
     }
 
@@ -1147,7 +1349,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <section class="panel" aria-label="Filterable Kernel Leaderboard">
     <div class="panel-head">
       <div>
-        <h2 class="panel-title">Verified Kernel Milestone Leaderboard (v0–v16+)</h2>
+        <h2 class="panel-title">Verified Kernel Milestone Leaderboard (v0–v28)</h2>
         <p class="panel-sub" id="row-count-label">Loading verified rows…</p>
       </div>
       <div class="tabs" id="cat-tabs">
@@ -1273,16 +1475,22 @@ const DATA = __DASHBOARD_DATA__;
     </div>
   `).join("");
 
-  // Optional v17-v18 category tab
-  if (DATA.has_v17_v18) {
-    const catTabs = document.getElementById("cat-tabs");
+  // Optional v17-v28 category tabs
+  const catTabs = document.getElementById("cat-tabs");
+  const optTabs = [
+    [DATA.has_v17_v18, "v17-v18", "v17–v18 Mamba2/LoRA"],
+    [DATA.has_v20_v24, "v20-v24", "v20–v24 Sparse/TP/Sampler/QLoRA/ViT"],
+    [DATA.has_v26_v28, "v26-v28", "v26–v28 Audio/Vec/Compiler"],
+  ];
+  optTabs.forEach(([enabled, cat, label]) => {
+    if (!enabled) return;
     const btn = document.createElement("button");
     btn.className = "tab";
-    btn.dataset.cat = "v17-v18";
+    btn.dataset.cat = cat;
     btn.type = "button";
-    btn.textContent = "v17–v18 Mamba2/LoRA";
+    btn.textContent = label;
     catTabs.appendChild(btn);
-  }
+  });
 
   // Interactive Chart State
   let activeChart = "decode";
@@ -1595,7 +1803,7 @@ def main() -> None:
     print(f"     Release: {payload['release']} | Rows: {len(payload['rows'])} | Pinned SHA-256: {len(payload['pinned_artifacts_sha256'])}")
     print(f"     Receipt SHA-256 verified: {payload['receipt_verification']['match']} ({payload['receipt_verification']['claimed_sha256'][:16]}...)")
     opt_loaded = [i["file"] for i in payload["inventory"] if i["optional"] and i["present"]]
-    print(f"     Optional v17/v18 ingested: {opt_loaded if opt_loaded else 'none present yet'}")
+    print(f"     Optional v17–v28 ingested ({len(opt_loaded)}): {opt_loaded if opt_loaded else 'none present yet'}")
 
 
 if __name__ == "__main__":

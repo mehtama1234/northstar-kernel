@@ -1,0 +1,26 @@
+{
+  "track": "Track 1 — Whisper / Speech AI Front-End Pipeline (v26_whisper_audio)",
+  "threads": 4,
+  "audio_config": {
+    "duration_sec": 30,
+    "sample_rate_hz": 16000,
+    "n_samples": 480000,
+    "n_win": 400,
+    "n_fft": 512,
+    "hop": 160,
+    "n_frames": 3000,
+    "n_mels": 80,
+    "stem_dim": 384,
+    "output_tokens": 1500
+  },
+  "tolerances": {"max_abs_err": 1.00e-04, "nrmse": 1.00e-05},
+  "real_time_factor_v26": 2431.20,
+  "real_time_factor_scalar": 15.90,
+  "all_passed": true,
+  "stages": [
+    {"stage":"log_mel_30s","scalar_ms":136.5652,"v26_ms":0.6608,"speedup":206.66,"max_abs_err":1.049e-05,"nrmse":1.381e-07,"nan_or_inf":0,"passed":true},
+    {"stage":"conv1d_stem1_80_to_384","scalar_ms":453.6176,"v26_ms":5.5273,"speedup":82.07,"max_abs_err":6.199e-06,"nrmse":3.066e-07,"nan_or_inf":0,"passed":true},
+    {"stage":"conv1d_stem2_384_to_384_s2","scalar_ms":1108.8084,"v26_ms":8.3024,"speedup":133.55,"max_abs_err":1.192e-05,"nrmse":6.819e-07,"nan_or_inf":0,"passed":true},
+    {"stage":"full_30s_frontend_total","scalar_ms":1886.9918,"v26_ms":12.3396,"speedup":152.92,"max_abs_err":1.287e-05,"nrmse":7.638e-07,"nan_or_inf":0,"passed":true}
+  ]
+}

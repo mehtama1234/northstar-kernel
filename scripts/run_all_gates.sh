@@ -27,7 +27,7 @@ PYTHONPATH="$ROOT/python" python3 python/tests/test_server_e2e.py
 echo "=== [Gate 6/9] Graph Fusion Compiler & Live Lowering Test ==="
 PYTHONPATH="$ROOT/python" python3 python/tests/test_graph_compiler.py
 
-echo "=== [Gate 7/9] Verify All 24 JSON Leaderboards ==="
+echo "=== [Gate 7/9] Verify All 27 JSON Leaderboards ==="
 for f in results/leaderboard_1t.json results/leaderboard_4t.json results/leaderboard_v4_4t.json \
          results/leaderboard_v5_4t.json results/leaderboard_attn_4t.json \
          results/leaderboard_llama3_layer_4t.json results/leaderboard_v7_paged_kv_4t.json \
@@ -39,16 +39,17 @@ for f in results/leaderboard_1t.json results/leaderboard_4t.json results/leaderb
          results/leaderboard_v17_mamba2_4t.json results/leaderboard_v18_lora_4t.json \
          results/leaderboard_v20_sparse24_4t.json results/leaderboard_v21_tp_allreduce_4t.json \
          results/leaderboard_v22_sampler_4t.json results/leaderboard_v23_qlora_4t.json \
-         results/leaderboard_v24_vit_4t.json; do
+         results/leaderboard_v24_vit_4t.json results/leaderboard_v26_audio_4t.json \
+         results/leaderboard_v27_vecsearch_4t.json results/leaderboard_v28_compiler_matrix.json; do
     python3 -m json.tool "$f" > /dev/null
     echo "  [OK] $f"
 done
 
-echo "=== [Gate 8/9] Build & Verify Zero-CDN Interactive Dashboard ==="
+echo "=== [Gate 8/9] Build & Verify Zero-CDN Interactive Dashboard (202+ Rows) ==="
 python3 scripts/build_dashboard.py
 python3 -c "
 html = open('site/index.html', encoding='utf-8').read()
-assert len(html) > 20000, 'Dashboard too small'
+assert len(html) > 50000, 'Dashboard too small'
 assert '<script src=\"http' not in html and '<link rel=\"stylesheet\" href=\"http' not in html, 'External CDN found!'
 print(f'  [OK] site/index.html ({len(html)} bytes, zero external CDNs)')
 "
@@ -65,4 +66,4 @@ assert actual == claimed, f'Mismatch: {actual} != {claimed}'
 print(f'  [OK] {p} ({d[\"schema\"]}, sha256={claimed[:16]}...)')
 "
 
-echo "=== ALL 9 NORTHSTAR-KERNEL v8.0.0 GATES PASSED ==="
+echo "=== ALL 9 NORTHSTAR-KERNEL v9.0.0 GATES PASSED ==="

@@ -23,3 +23,5 @@ scripts/bench_v21_tp_allreduce
 scripts/bench_v22_sampler
 scripts/bench_v23_qlora
 scripts/bench_v24_vit
+scripts/bench_v26_audio
+scripts/bench_v27_vecsearch
