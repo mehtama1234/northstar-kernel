@@ -1,0 +1,71 @@
+{
+  "engine": "NorthStar-Kernel v12 Continuous Batching + CoW Shared-Prefix Paged Q8_0 KV-Cache Scheduler",
+  "model": "Llama-3-3B-width layer (D=3072, FFN=8192, 24H/8KV/128D, Q4_0 weights, Q8_0 paged KV)",
+  "threads": 4,
+  "workload": {
+    "num_requests": 16,
+    "max_batch_size": 4,
+    "shared_prefix_tokens": 512,
+    "shared_prefix_pages": 32,
+    "page_size_tokens": 16,
+    "bytes_per_physical_page": 36864,
+    "decode_lengths": [8, 12, 44, 10, 48, 9, 14, 11, 10, 46, 8, 16, 12, 8, 15, 42],
+    "arrival_ms": [0, 0, 0, 0, 15, 30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180],
+    "total_useful_decode_tokens": 313
+  },
+  "correctness": {
+    "cow_page_isolation_test_passed": true,
+    "solo_m1_checked_requests": [2, 9, 15],
+    "continuous_vs_solo_max_abs_err": 8.941e-08,
+    "static_vs_solo_max_abs_err": 8.941e-08,
+    "continuous_vs_static_all16_max_abs_err": 5.960e-08,
+    "all16_greedy_tokens_exact_match": true,
+    "threshold_max_abs_err": 1.000e-05,
+    "continuous_leaked_pages": 0,
+    "static_leaked_pages": 0,
+    "passed": true
+  },
+  "static_batching": {
+    "mode": "static_batching_no_prefix_sharing",
+    "total_iterations": 180,
+    "useful_tokens": 313,
+    "wasted_pad_tokens": 407,
+    "makespan_ms": 1339.622,
+    "effective_throughput_tok_s": 233.648,
+    "p50_ttft_ms": 447.538,
+    "p95_ttft_ms": 886.523,
+    "mean_ttft_ms": 444.704,
+    "shared_prefix_pages": 0,
+    "peak_physical_pages": 134,
+    "peak_kv_ram_mb_1L": 4.711,
+    "peak_kv_ram_mb_28L": 131.906,
+    "total_page_allocs": 536,
+    "total_page_frees": 536
+  },
+  "continuous_batching_shared_prefix": {
+    "mode": "continuous_batching_shared_prefix_paged_q8",
+    "total_iterations": 102,
+    "useful_tokens": 313,
+    "wasted_pad_tokens": 0,
+    "makespan_ms": 623.180,
+    "effective_throughput_tok_s": 502.263,
+    "p50_ttft_ms": 105.653,
+    "p95_ttft_ms": 267.385,
+    "mean_ttft_ms": 118.210,
+    "shared_prefix_pages": 32,
+    "peak_physical_pages": 40,
+    "peak_kv_ram_mb_1L": 1.406,
+    "peak_kv_ram_mb_28L": 39.375,
+    "total_page_allocs": 56,
+    "total_page_frees": 24
+  },
+  "comparison": {
+    "makespan_speedup_x": 2.150,
+    "effective_throughput_speedup_x": 2.150,
+    "p50_ttft_speedup_x": 4.236,
+    "p95_ttft_speedup_x": 3.316,
+    "wasted_pad_tokens_eliminated": 407,
+    "peak_kv_ram_saved_pct": 70.149,
+    "peak_physical_pages_saved": 94
+  }
+}

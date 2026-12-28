@@ -1,0 +1,70 @@
+{
+  "track": "Track 1 — GGUF v3 Binary Model Loader + End-to-End Llama Generation Runtime",
+  "gguf_spec": {
+    "magic": "0x46554747",
+    "version": 3,
+    "alignment_bytes": 32,
+    "kv_count": 14,
+    "tensor_count": 21,
+    "tokenizer": "byte_level_256",
+    "metadata_and_tensor_verified": true
+  },
+  "model_config": {
+    "architecture": "llama",
+    "vocab_size": 256,
+    "dim": 512,
+    "ffn_dim": 1024,
+    "n_layers": 2,
+    "n_heads": 8,
+    "n_kv_heads": 4,
+    "head_dim": 64,
+    "max_seq_len": 512,
+    "prompt": "NorthStar AVX2 kernel test:",
+    "prompt_tokens": 27,
+    "max_new_tokens": 32
+  },
+  "threads": 4,
+  "all_passed": true,
+  "q4_vs_q8_file_compression": 1.679,
+  "q4_vs_q8_decode_speedup": 1.379,
+  "results": [
+    {
+      "variant": "avx2_q8_exact",
+      "gguf_path": "/tmp/northstar_tiny_llama.gguf",
+      "file_size_bytes": 5994560,
+      "load_ms": 5.487,
+      "prompt_tokens": 27,
+      "generated_tokens": 32,
+      "exact_token_match": 32,
+      "exact_token_total": 32,
+      "logit_max_abs_err": 3.5763e-07,
+      "logit_nrmse": 1.5777e-07,
+      "nan_or_inf": 0,
+      "prefill_ms": 15.060,
+      "prefill_tok_s": 1792.79,
+      "decode_ms": 24.597,
+      "decode_tok_s": 1260.32,
+      "token_ids": [37,181,5,144,219,127,185,35,99,8,38,34,9,12,175,104,37,182,149,126,153,195,82,125,206,99,124,20,240,214,55,210],
+      "passed": true
+    },
+    {
+      "variant": "avx2_q4_fast",
+      "gguf_path": "/tmp/northstar_tiny_llama_q4.gguf",
+      "file_size_bytes": 3569728,
+      "load_ms": 0.748,
+      "prompt_tokens": 27,
+      "generated_tokens": 32,
+      "exact_token_match": 32,
+      "exact_token_total": 32,
+      "logit_max_abs_err": 1.9803e-02,
+      "logit_nrmse": 7.4268e-03,
+      "nan_or_inf": 0,
+      "prefill_ms": 6.479,
+      "prefill_tok_s": 4167.59,
+      "decode_ms": 17.837,
+      "decode_tok_s": 1737.94,
+      "token_ids": [158,246,74,96,194,36,198,210,95,244,235,91,5,55,28,105,190,168,41,78,82,134,42,173,191,41,78,82,134,42,173,191],
+      "passed": true
+    }
+  ]
+}

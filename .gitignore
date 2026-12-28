@@ -12,3 +12,5 @@ __pycache__/
 *.pyc
 scripts/bench_v9_moe
 scripts/bench_v10_speculative
+scripts/test_gguf_e2e
+scripts/bench_v12_scheduler
