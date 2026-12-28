@@ -1,0 +1,51 @@
+{
+  "engine": "NorthStar-Kernel v10 Speculative Decode Verification Engine",
+  "model": "Llama-3-3B-width 4-layer Q4_0 stack (D=3072, FFN=8192, 24H/8KV/128D, projected to 28L)",
+  "threads": 4,
+  "kv_prefix_len": 1024,
+  "stack_layers_measured": 4,
+  "full_model_layers_projected": 28,
+  "stack_q4_weights_mb": 240.09,
+  "draft_overhead_budget_fraction": 0.10,
+  "draft_overhead_note": "T_cycle(gamma) = (1 + 0.10) * T_verify(gamma), explicitly budgeting 10% draft-model overhead",
+  "correctness": {
+    "greedy_temp0_exact_agreement": {
+      "num_tokens_tested": 64,
+      "gamma4_exact": true,
+      "gamma8_exact": true,
+      "gamma4_verify_steps": 21,
+      "gamma8_verify_steps": 13
+    },
+    "probabilistic_rejection_sampling": {
+      "algorithm": "Leviathan et al. (2023) exact rejection + residual sampling",
+      "num_draws": 10000,
+      "vocab_size": 16,
+      "input_draft_vs_target_tvd": 0.28688,
+      "output_empirical_vs_target_tvd": 0.01792,
+      "chi_square": 31.136,
+      "degrees_of_freedom": 15,
+      "chi_square_crit_p001": 37.697,
+      "theoretical_alpha": 0.71312,
+      "empirical_alpha": 0.71040,
+      "passed": true
+    },
+    "causal_4L_batch_vs_sequential_m1": {
+      "gamma": 4,
+      "nrmse": 9.900e-05,
+      "passed": true
+    }
+  },
+  "verification_passes": [
+    {"mode":"autoregressive_m1","M":1,"kv_len":1025,"measured_4L_ms":14.560,"per_layer_ms":3.640,"projected_28L_ms":101.921,"cost_ratio_vs_m1":1.000,"raw_28L_tok_s":9.81},
+    {"mode":"speculative_gamma4","M":4,"kv_len":1028,"measured_4L_ms":38.662,"per_layer_ms":9.666,"projected_28L_ms":270.637,"cost_ratio_vs_m1":2.655,"raw_28L_tok_s":14.78},
+    {"mode":"speculative_gamma8","M":8,"kv_len":1032,"measured_4L_ms":57.202,"per_layer_ms":14.301,"projected_28L_ms":400.416,"cost_ratio_vs_m1":3.929,"raw_28L_tok_s":19.98}
+  ],
+  "effective_speedups": [
+    {"gamma":4,"alpha":0.70,"expected_verified_tokens":2.7731,"verify_4L_ms":38.662,"cycle_4L_ms_with_10pct_draft":42.529,"effective_ms_per_tok_4L":15.336,"effective_28L_tok_s":9.32,"wall_clock_speedup_vs_m1":0.949,"raw_verify_speedup_no_draft":1.044},
+    {"gamma":4,"alpha":0.85,"expected_verified_tokens":3.7086,"verify_4L_ms":38.662,"cycle_4L_ms_with_10pct_draft":42.529,"effective_ms_per_tok_4L":11.467,"effective_28L_tok_s":12.46,"wall_clock_speedup_vs_m1":1.270,"raw_verify_speedup_no_draft":1.397},
+    {"gamma":4,"alpha":0.95,"expected_verified_tokens":4.5244,"verify_4L_ms":38.662,"cycle_4L_ms_with_10pct_draft":42.529,"effective_ms_per_tok_4L":9.400,"effective_28L_tok_s":15.20,"wall_clock_speedup_vs_m1":1.549,"raw_verify_speedup_no_draft":1.704},
+    {"gamma":8,"alpha":0.70,"expected_verified_tokens":3.1988,"verify_4L_ms":57.202,"cycle_4L_ms_with_10pct_draft":62.923,"effective_ms_per_tok_4L":19.671,"effective_28L_tok_s":7.26,"wall_clock_speedup_vs_m1":0.740,"raw_verify_speedup_no_draft":0.814},
+    {"gamma":8,"alpha":0.85,"expected_verified_tokens":5.1226,"verify_4L_ms":57.202,"cycle_4L_ms_with_10pct_draft":62.923,"effective_ms_per_tok_4L":12.283,"effective_28L_tok_s":11.63,"wall_clock_speedup_vs_m1":1.185,"raw_verify_speedup_no_draft":1.304},
+    {"gamma":8,"alpha":0.95,"expected_verified_tokens":7.3950,"verify_4L_ms":57.202,"cycle_4L_ms_with_10pct_draft":62.923,"effective_ms_per_tok_4L":8.509,"effective_28L_tok_s":16.79,"wall_clock_speedup_vs_m1":1.711,"raw_verify_speedup_no_draft":1.882}
+  ]
+}
