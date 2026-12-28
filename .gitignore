@@ -31,3 +31,4 @@ scripts/bench_v32_mxfp8
 scripts/bench_v33_ring_attn
 scripts/bench_v35_nsa
 scripts/bench_v36_mxfp4
+scripts/bench_v38_rag_gguf
