@@ -16,3 +16,5 @@ scripts/test_gguf_e2e
 scripts/bench_v12_scheduler
 scripts/bench_v14_mla
 scripts/bench_v15_ternary
+scripts/bench_v17_mamba2
+scripts/bench_v18_lora

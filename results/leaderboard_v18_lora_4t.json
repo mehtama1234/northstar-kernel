@@ -1,0 +1,21 @@
+{
+  "kernel": "v18_multitenant_lora",
+  "description": "Multi-Tenant Punica/S-LoRA Fused Base-Q4_0 + Heterogeneous-Rank LoRA Adapter Serving",
+  "D": 3072,
+  "N": 3072,
+  "num_adapters": 8,
+  "adapter_ranks": [8, 16, 32, 8, 16, 32, 16, 32],
+  "alpha": 16.0,
+  "base_q4_mb": 5.625,
+  "base_fp32_mb": 36.000,
+  "adapters_fp32_mb": 3.750,
+  "threads": 4,
+  "results": [
+    {"workload":"batch_m16_8adapters","M":16,"N":3072,"K":3072,"num_adapters":8,"impl":"openblas_fp32_per_req","threads":4,"median_ms":15.9570,"base_q4_only_ms":1.8910,"lora_overhead_ms":0.0000,"lora_overhead_pct":0.000,"gflops":19.172,"speedup_vs_openblas_fp32":1.000,"nrmse":3.448e-07,"max_abs_err":1.001e-05,"finite_ok":true,"verified":true},
+    {"workload":"batch_m16_8adapters","M":16,"N":3072,"K":3072,"num_adapters":8,"impl":"v18_multitenant_lora_q4","threads":4,"median_ms":2.0041,"base_q4_only_ms":1.8910,"lora_overhead_ms":0.1131,"lora_overhead_pct":5.983,"gflops":152.646,"speedup_vs_openblas_fp32":7.962,"nrmse":3.724e-03,"max_abs_err":7.496e-02,"finite_ok":true,"verified":true},
+    {"workload":"batch_m32_8adapters","M":32,"N":3072,"K":3072,"num_adapters":8,"impl":"openblas_fp32_per_req","threads":4,"median_ms":23.1597,"base_q4_only_ms":4.6763,"lora_overhead_ms":0.0000,"lora_overhead_pct":0.000,"gflops":26.418,"speedup_vs_openblas_fp32":1.000,"nrmse":3.420e-07,"max_abs_err":8.583e-06,"finite_ok":true,"verified":true},
+    {"workload":"batch_m32_8adapters","M":32,"N":3072,"K":3072,"num_adapters":8,"impl":"v18_multitenant_lora_q4","threads":4,"median_ms":4.8659,"base_q4_only_ms":4.6763,"lora_overhead_ms":0.1896,"lora_overhead_pct":4.054,"gflops":125.741,"speedup_vs_openblas_fp32":4.760,"nrmse":3.727e-03,"max_abs_err":8.574e-02,"finite_ok":true,"verified":true},
+    {"workload":"batch_m64_8adapters","M":64,"N":3072,"K":3072,"num_adapters":8,"impl":"openblas_fp32_per_req","threads":4,"median_ms":50.6153,"base_q4_only_ms":7.1119,"lora_overhead_ms":0.0000,"lora_overhead_pct":0.000,"gflops":24.176,"speedup_vs_openblas_fp32":1.000,"nrmse":3.449e-07,"max_abs_err":9.537e-06,"finite_ok":true,"verified":true},
+    {"workload":"batch_m64_8adapters","M":64,"N":3072,"K":3072,"num_adapters":8,"impl":"v18_multitenant_lora_q4","threads":4,"median_ms":7.4540,"base_q4_only_ms":7.1119,"lora_overhead_ms":0.3421,"lora_overhead_pct":4.810,"gflops":164.164,"speedup_vs_openblas_fp32":6.790,"nrmse":3.744e-03,"max_abs_err":7.724e-02,"finite_ok":true,"verified":true}
+  ]
+}

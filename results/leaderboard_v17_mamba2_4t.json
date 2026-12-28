@@ -1,0 +1,13 @@
+{
+  "track": "Track 1 — Mamba-2 Linear-Time State-Space Dual (SSD) & O(1) Recurrent Decode (v17_mamba2_ssd)",
+  "model_config": {"name": "Mamba-2 SSD", "num_heads": 16, "head_dim": 64, "state_dim": 64, "chunk_size": 64, "constant_state_bytes": 262144, "constant_state_kib": 256.0, "mha_kv_bytes_per_tok_fp32": 8192, "mha_kv_kib_at_8192": 65536.0, "state_compression_at_8192": 256.00},
+  "threads": 4,
+  "tolerances": {"max_abs_err": 1.00e-04, "nrmse": 1.00e-05},
+  "all_passed": true,
+  "results": [
+    {"shape":"decode_step_l1","mode":"recurrent_decode","seq_len":1,"num_heads":16,"head_dim":64,"state_dim":64,"chunk_size":64,"threads":4,"baseline_scalar_fp32_ms":0.0431,"v17_avx2_omp_ms":0.0067,"speedup_vs_scalar":6.45,"tok_per_sec_v17":149409.7,"mamba2_state_kib":256.0,"mha_kv_cache_kib":8.0,"state_compression_vs_mha":0.03,"y_max_abs_err":1.192e-07,"y_nrmse":3.001e-08,"y_nan_or_inf":0,"state_max_abs_err":5.960e-08,"state_nrmse":4.583e-08,"state_nan_or_inf":0,"max_abs_err":1.192e-07,"nrmse":4.583e-08,"nan_or_inf":0,"passed":true},
+    {"shape":"prefill_l512","mode":"chunked_ssd","seq_len":512,"num_heads":16,"head_dim":64,"state_dim":64,"chunk_size":64,"threads":4,"baseline_scalar_fp32_ms":14.2393,"v17_avx2_omp_ms":2.7745,"speedup_vs_scalar":5.13,"tok_per_sec_v17":184537.8,"mamba2_state_kib":256.0,"mha_kv_cache_kib":4096.0,"state_compression_vs_mha":16.00,"y_max_abs_err":2.384e-07,"y_nrmse":1.137e-08,"y_nan_or_inf":0,"state_max_abs_err":7.451e-09,"state_nrmse":8.603e-08,"state_nan_or_inf":0,"max_abs_err":2.384e-07,"nrmse":8.603e-08,"nan_or_inf":0,"passed":true},
+    {"shape":"prefill_l2048","mode":"chunked_ssd","seq_len":2048,"num_heads":16,"head_dim":64,"state_dim":64,"chunk_size":64,"threads":4,"baseline_scalar_fp32_ms":57.8510,"v17_avx2_omp_ms":11.7423,"speedup_vs_scalar":4.93,"tok_per_sec_v17":174412.9,"mamba2_state_kib":256.0,"mha_kv_cache_kib":16384.0,"state_compression_vs_mha":64.00,"y_max_abs_err":2.384e-07,"y_nrmse":1.061e-08,"y_nan_or_inf":0,"state_max_abs_err":7.451e-09,"state_nrmse":9.151e-08,"state_nan_or_inf":0,"max_abs_err":2.384e-07,"nrmse":9.151e-08,"nan_or_inf":0,"passed":true},
+    {"shape":"prefill_l8192","mode":"chunked_ssd","seq_len":8192,"num_heads":16,"head_dim":64,"state_dim":64,"chunk_size":64,"threads":4,"baseline_scalar_fp32_ms":247.8333,"v17_avx2_omp_ms":40.9704,"speedup_vs_scalar":6.05,"tok_per_sec_v17":199949.2,"mamba2_state_kib":256.0,"mha_kv_cache_kib":65536.0,"state_compression_vs_mha":256.00,"y_max_abs_err":2.384e-07,"y_nrmse":1.042e-08,"y_nan_or_inf":0,"state_max_abs_err":7.451e-09,"state_nrmse":8.859e-08,"state_nan_or_inf":0,"max_abs_err":2.384e-07,"nrmse":8.859e-08,"nan_or_inf":0,"passed":true}
+  ]
+}

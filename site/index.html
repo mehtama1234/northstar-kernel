@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NorthStar-Kernel — Silicon Roofline &amp; Verification Dashboard</title>
+<style>
+  :root {
+    --bg: #0b0f17;
+    --bg-elev: #111827;
+    --bg-card: #141c2b;
+    --bg-hover: #1b2538;
+    --border: #243045;
+    --text: #e6edf7;
+    --text-muted: #94a3b8;
+    --text-dim: #64748b;
+    --cyan: #22d3ee;
+    --emerald: #34d399;
+    --violet: #a78bfa;
+    --amber: #fbbf24;
+    --rose: #fb7185;
+    --blue: #60a5fa;
+    --shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, system-ui, sans-serif;
+    --font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  }
+  [data-theme="light"] {
+    --bg: #f6f8fb;
+    --bg-elev: #ffffff;
+    --bg-card: #ffffff;
+    --bg-hover: #f1f5f9;
+    --border: #dbe3ee;
+    --text: #0f172a;
+    --text-muted: #475569;
+    --text-dim: #64748b;
+    --cyan: #0891b2;
+    --emerald: #059669;
+    --violet: #7c3aed;
+    --amber: #d97706;
+    --rose: #e11d48;
+    --blue: #2563eb;
+    --shadow: 0 4px 18px rgba(15, 23, 42, 0.06);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 24px 20px 64px; }
+
+  /* Header */
+  header {
+    display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between;
+    gap: 16px; padding-bottom: 18px; border-bottom: 1px solid var(--border);
+  }
+  .brand h1 {
+    margin: 0; font-size: 1.65rem; font-weight: 700; letter-spacing: -0.02em;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .ver-pill {
+    font-family: var(--font-mono); font-size: 0.75rem; font-weight: 600;
+    padding: 3px 8px; border-radius: 999px;
+    background: rgba(34, 211, 238, 0.14); color: var(--cyan); border: 1px solid rgba(34, 211, 238, 0.35);
+  }
+  .brand p { margin: 4px 0 0; color: var(--text-muted); font-size: 0.92rem; }
+  .header-actions { display: flex; align-items: center; gap: 10px; }
+  .btn {
+    cursor: pointer; border: 1px solid var(--border); background: var(--bg-card);
+    color: var(--text); padding: 7px 13px; border-radius: 8px;
+    font-size: 0.82rem; font-weight: 600; transition: background 0.15s, border-color 0.15s;
+  }
+  .btn:hover { background: var(--bg-hover); border-color: var(--cyan); }
+
+  /* Epistemic Banner */
+  .epistemic-banner {
+    margin-top: 18px; padding: 14px 18px; border-radius: 12px;
+    background: var(--bg-card); border: 1px solid var(--border); box-shadow: var(--shadow);
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .epistemic-row {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .hw-specs { font-size: 0.85rem; color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 8px 16px; }
+  .hw-specs strong { color: var(--text); font-weight: 600; }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .badge {
+    font-family: var(--font-mono); font-size: 0.73rem; font-weight: 600;
+    padding: 4px 9px; border-radius: 6px; border: 1px solid var(--border);
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .badge-ok { background: rgba(52, 211, 153, 0.12); color: var(--emerald); border-color: rgba(52, 211, 153, 0.35); }
+  .badge-warn { background: rgba(251, 191, 36, 0.12); color: var(--amber); border-color: rgba(251, 191, 36, 0.35); }
+  .badge-info { background: rgba(34, 211, 238, 0.12); color: var(--cyan); border-color: rgba(34, 211, 238, 0.35); }
+  .badge-err { background: rgba(251, 113, 133, 0.12); color: var(--rose); border-color: rgba(251, 113, 133, 0.35); }
+
+  /* KPI Strip */
+  .kpi-grid {
+    margin-top: 20px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px;
+  }
+  @media (max-width: 1020px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 600px) { .kpi-grid { grid-template-columns: 1fr; } }
+  .kpi-card {
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px 18px; box-shadow: var(--shadow); position: relative; overflow: hidden;
+  }
+  .kpi-card::before {
+    content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: var(--accent, var(--cyan));
+  }
+  .kpi-label { font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); font-weight: 600; }
+  .kpi-val { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em; margin: 6px 0 4px; font-variant-numeric: tabular-nums; }
+  .kpi-sub { font-size: 0.78rem; color: var(--text-muted); line-height: 1.35; }
+
+  /* Section panels */
+  .panel {
+    margin-top: 24px; background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: 14px; padding: 20px; box-shadow: var(--shadow);
+  }
+  .panel-head {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 12px; margin-bottom: 14px;
+  }
+  .panel-title { margin: 0; font-size: 1.1rem; font-weight: 700; letter-spacing: -0.01em; }
+  .panel-sub { margin: 2px 0 0; font-size: 0.82rem; color: var(--text-muted); }
+
+  /* Tabs */
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tab {
+    cursor: pointer; border: 1px solid var(--border); background: transparent;
+    color: var(--text-muted); padding: 6px 12px; border-radius: 8px;
+    font-size: 0.8rem; font-weight: 600; transition: all 0.15s;
+  }
+  .tab:hover { color: var(--text); background: var(--bg-hover); }
+  .tab.active {
+    background: rgba(34, 211, 238, 0.14); color: var(--cyan); border-color: rgba(34, 211, 238, 0.45);
+  }
+  .metric-toggle { display: flex; gap: 4px; align-items: center; }
+  .metric-toggle .tab { padding: 4px 9px; font-size: 0.75rem; }
+
+  /* Chart area */
+  .chart-shell { position: relative; width: 100%; overflow-x: auto; }
+  .chart-legend { display: flex; flex-wrap: wrap; gap: 12px 18px; margin: 10px 0 6px; font-size: 0.78rem; color: var(--text-muted); }
+  .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  svg.roofline-svg { width: 100%; min-width: 680px; height: 370px; display: block; }
+  .tooltip {
+    position: fixed; pointer-events: none; z-index: 999; display: none;
+    background: var(--bg-elev); color: var(--text); border: 1px solid var(--cyan);
+    border-radius: 10px; padding: 10px 12px; font-size: 0.78rem; min-width: 210px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  }
+  .tooltip-title { font-weight: 700; margin-bottom: 4px; color: var(--cyan); }
+  .tooltip-row { display: flex; justify-content: space-between; gap: 14px; font-family: var(--font-mono); font-size: 0.74rem; margin-top: 2px; }
+
+  /* Filterable Table */
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+  .search-input {
+    flex: 1; min-width: 220px; background: var(--bg); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-size: 0.85rem;
+  }
+  .search-input:focus { outline: none; border-color: var(--cyan); }
+  .select-input {
+    background: var(--bg); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 10px; font-size: 0.82rem;
+  }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+  th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th {
+    background: var(--bg-elev); color: var(--text-muted); font-size: 0.73rem;
+    text-transform: uppercase; letter-spacing: 0.05em; cursor: pointer; user-select: none;
+  }
+  th:hover { color: var(--cyan); }
+  tbody tr:hover { background: var(--bg-hover); }
+  td.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  td.notes-cell { white-space: normal; min-width: 180px; color: var(--text-muted); font-size: 0.78rem; }
+  .ms-chip {
+    font-family: var(--font-mono); font-size: 0.72rem; font-weight: 700;
+    padding: 2px 7px; border-radius: 5px; background: rgba(167, 139, 250, 0.14); color: var(--violet);
+  }
+  .pass-chip {
+    font-family: var(--font-mono); font-size: 0.7rem; font-weight: 700;
+    padding: 2px 7px; border-radius: 5px; background: rgba(52, 211, 153, 0.14); color: var(--emerald);
+  }
+
+  /* Audit Drawer */
+  details.audit-drawer {
+    margin-top: 24px; background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: 14px; box-shadow: var(--shadow); overflow: hidden;
+  }
+  details.audit-drawer summary {
+    cursor: pointer; list-style: none; padding: 16px 20px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    font-weight: 700; font-size: 1rem;
+  }
+  details.audit-drawer summary::-webkit-details-marker { display: none; }
+  .drawer-body { padding: 0 20px 20px; border-top: 1px solid var(--border); }
+  .code-block {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+    padding: 12px 14px; font-family: var(--font-mono); font-size: 0.78rem;
+    overflow-x: auto; color: var(--cyan); margin: 10px 0 16px;
+  }
+  .audit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; margin: 12px 0 18px; }
+  .status-item {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    padding: 7px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+    font-family: var(--font-mono); font-size: 0.73rem;
+  }
+  .copy-btn {
+    cursor: pointer; border: 1px solid var(--border); background: transparent; color: var(--text-muted);
+    font-family: var(--font-mono); font-size: 0.7rem; padding: 2px 7px; border-radius: 5px;
+  }
+  .copy-btn:hover { color: var(--cyan); border-color: var(--cyan); }
+  footer {
+    margin-top: 28px; text-align: center; font-size: 0.78rem; color: var(--text-dim);
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <h1>NorthStar-Kernel <span class="ver-pill" id="release-pill"></span></h1>
+      <p>Zero-CDN Interactive Silicon Roofline &amp; Cryptographic Verification Dashboard</p>
+    </div>
+    <div class="header-actions">
+      <button class="btn" id="theme-toggle" type="button">Light Mode</button>
+    </div>
+  </header>
+
+  <section class="epistemic-banner" aria-label="Hardware and Epistemic Provenance">
+    <div class="epistemic-row">
+      <div class="hw-specs" id="hw-specs"></div>
+      <div class="badges" id="epistemic-badges"></div>
+    </div>
+  </section>
+
+  <section class="kpi-grid" id="kpi-grid" aria-label="Headline Silicon Metrics"></section>
+
+  <section class="panel" aria-label="Interactive Roofline and Evolution Chart">
+    <div class="panel-head">
+      <div>
+        <h2 class="panel-title" id="chart-title">Roofline &amp; Evolution</h2>
+        <p class="panel-sub" id="chart-subtitle"></p>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+        <div class="tabs" id="chart-tabs" role="tablist">
+          <button class="tab active" data-chart="decode" role="tab" type="button">Q8/Q4/BitNet Decode</button>
+          <button class="tab" data-chart="prefill" role="tab" type="button">Prefill GFLOP/s</button>
+          <button class="tab" data-chart="attn" role="tab" type="button">Long-Context Attention (v6/v7/v14 MLA)</button>
+          <button class="tab" data-chart="e2e" role="tab" type="button">End-to-End Serving (v8/v10/v12)</button>
+        </div>
+        <div class="metric-toggle" id="decode-metric-toggle">
+          <button class="tab active" data-metric="gflops" type="button">GFLOP/s</button>
+          <button class="tab" data-metric="speedup" type="button">Speedup (x)</button>
+        </div>
+      </div>
+    </div>
+    <div class="chart-legend" id="chart-legend"></div>
+    <div class="chart-shell">
+      <svg class="roofline-svg" id="roofline-svg" viewBox="0 0 1120 370" preserveAspectRatio="xMidYMid meet"></svg>
+    </div>
+  </section>
+
+  <section class="panel" aria-label="Filterable Kernel Leaderboard">
+    <div class="panel-head">
+      <div>
+        <h2 class="panel-title">Verified Kernel Milestone Leaderboard (v0–v16+)</h2>
+        <p class="panel-sub" id="row-count-label">Loading verified rows…</p>
+      </div>
+      <div class="tabs" id="cat-tabs">
+        <button class="tab active" data-cat="all" type="button">All</button>
+        <button class="tab" data-cat="v0-v5" type="button">v0–v5 MatMul</button>
+        <button class="tab" data-cat="v6-v7" type="button">v6–v7 Attn/KV</button>
+        <button class="tab" data-cat="v8-v10" type="button">v8–v10 Layer/MoE/Spec</button>
+        <button class="tab" data-cat="v11-v13" type="button">v11–v13 Runtime/Sched/Evo</button>
+        <button class="tab" data-cat="v14-v16" type="button">v14–v16 MLA/BitNet/IR</button>
+      </div>
+    </div>
+    <div class="controls">
+      <input class="search-input" id="table-search" type="search" placeholder="Filter by milestone, kernel, shape, or notes…">
+      <select class="select-input" id="split-filter" aria-label="Filter by split">
+        <option value="all">All Splits</option>
+        <option value="train">Train</option>
+        <option value="heldout">Held-Out</option>
+        <option value="e2e">E2E / System</option>
+      </select>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th data-sort="milestone">Milestone</th>
+            <th data-sort="impl">Kernel / Impl</th>
+            <th data-sort="shape">Shape / Scenario</th>
+            <th data-sort="split">Split</th>
+            <th data-sort="ms">Latency (ms)</th>
+            <th data-sort="throughput">Throughput</th>
+            <th data-sort="speedup">Speedup</th>
+            <th data-sort="err">Error</th>
+            <th>Gate</th>
+            <th>Notes</th>
+          </tr>
+        </thead>
+        <tbody id="lb-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <details class="audit-drawer" id="audit-drawer">
+    <summary>
+      <span>Cryptographic Audit Drawer — Pinned SHA-256 Artifacts &amp; Reproducibility CLI</span>
+      <span class="badge badge-info" id="drawer-summary-badge">Expand to inspect</span>
+    </summary>
+    <div class="drawer-body">
+      <h3 style="margin:16px 0 6px;font-size:0.9rem;">Reproduce All Verification Gates from Scratch</h3>
+      <div class="code-block" id="repro-cli">./scripts/run_all_gates.sh
+python3 scripts/build_dashboard.py</div>
+      <button class="btn" id="copy-cli-btn" type="button" style="margin-bottom:16px;">Copy CLI Commands</button>
+
+      <h3 style="margin:8px 0 6px;font-size:0.9rem;">Silicon Verification Status Flags</h3>
+      <div class="audit-grid" id="status-grid"></div>
+
+      <h3 style="margin:12px 0 8px;font-size:0.9rem;">Pinned Artifact SHA-256 Hashes (<code>silicon_receipt_x86_avx2.json</code>)</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Artifact Path</th><th>SHA-256 Digest</th><th>Action</th></tr></thead>
+          <tbody id="sha-tbody"></tbody>
+        </table>
+      </div>
+
+      <h3 style="margin:16px 0 8px;font-size:0.9rem;">Ingested Result JSON Inventory</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>File</th><th>Status</th><th>Size</th></tr></thead>
+          <tbody id="inv-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </details>
+
+  <footer id="footer-meta"></footer>
+</div>
+
+<div class="tooltip" id="chart-tooltip"></div>
+
+<script>
+const DATA = {"generated_at_utc":"2026-12-28T07:26:52.904081+00:00","release":"v6.0.0","schema":"northstar_silicon_receipt.v7","repository":"https://github.com/mehtama1234/northstar-kernel","hardware":{"arch":"x86_64","cpu_model":"Intel(R) Xeon(R) CPU @ 2.30GHz","cores":4,"isa_extensions":["AVX2","FMA","F16C","BMI1","BMI2"],"l3_cache_mib":45,"baseline_library":"libopenblas-dev 0.3.26+ds-1ubuntu0.1 (pthread)"},"verification_status":{"measured_on_silicon":true,"silicon_class":"x86_64_avx2_fma_4core_cpu","gpu_measured":false,"oracle_integrity_verified":true,"all_shapes_beat_openblas_fp32":true,"python_c_abi_verified":true,"live_openai_sse_server_verified":true,"deepseek_mla_absorbed_verified":true,"bitnet_158bit_ternary_verified":true,"graph_fusion_compiler_verified":true,"mamba2_ssd_verified":true,"multitenant_lora_q4_verified":true,"zero_cdn_dashboard_verified":true},"receipt_verification":{"match":true,"claimed_sha256":"20e7319f33e02ba6c01be14b8a58b3ad764af42bd00dd28561e148e675d97dc5","actual_sha256":"20e7319f33e02ba6c01be14b8a58b3ad764af42bd00dd28561e148e675d97dc5"},"pinned_artifacts_sha256":{"oracle/oracle_ref.hpp":"9b650339c435eb685dd46dcd761bfd266c13c5efb03b759c23ca3336d76cbdca","oracle/oracle_q4.hpp":"3295aa6dc323abf14aa74f27a852892068e80f044a776904d3da606401bc99c4","oracle/oracle_attn.hpp":"619474f86df70e7e7cb73f5b3eb95f4c8c9062a3f4840c1e36c30cf0907d742d","oracle/oracle_moe.hpp":"81cfe501e1ed787c8e01c6ff94e555880821efe033e88d8bf024856a9a883e4a","oracle/oracle_mla.hpp":"47f8b36f6f0309ce166a6e9cb7ef7a57643f4ba3901b869c9c76f19ec55728de","oracle/oracle_ternary.hpp":"ca49c13b9caa9d31f619d34de88d46e5ec88f5589f2bbbafe36f1bb8753093b9","oracle/oracle_mamba2.hpp":"96d2df67210d397f41642d6acbaa29779a074218d50d7cbfd857fe92c516059e","oracle/oracle_lora.hpp":"bb77a20acecb4e480fe2dc89718e8d06d163ad5d5e3822ce428c3d7a0a020ee5","kernels/v5_avx2_l2_dp.hpp":"96ff6a3ea5d35d10aa7240be3c4a09e8c467a10a57cf12a2ebe08714051f2385","kernels/v6_flash_attn_rope.hpp":"8d186737f97012290a2f98042ecd2e2d1e2ffb2a2e924bd52d93ff0f2f0d6637","kernels/v7_paged_q8_kv_attn.hpp":"c6d0bb2ddfd97ecd7972586fc63f99c3bd167ee3ac32136c7d7a560705205df0","kernels/v8_fused_qkv_ffn.hpp":"2ae041f22ea9518628c50a07a201afae71fc7392dd5994016406cfca9bdfb402","kernels/v9_moe_grouped_q4_q8.hpp":"8faa317455a51534615fb306a33d8a7085659c6b1a3831eea1b9f305bb618614","kernels/v10_speculative_engine.hpp":"3100691ff2e47fa3e93b1ca53c74df246e942400866f9e23d3d357c4f6fa298e","kernels/v12_continuous_batch_scheduler.hpp":"6e40202061cfadd7d31b741b0646a49238e9be3b11d9dd9fdf56d4aaeadb0085","kernels/v14_deepseek_mla.hpp":"017873feed2440644a2309c727dc95fd1e4fb1549a27c4f0b69b7405bcb662ee","kernels/v15_bitnet_ternary.hpp":"e6feb23e2fb78c1b728b8354aae1242d8059856c16a559586f88d6235e508781","kernels/v17_mamba2_ssd.hpp":"a47308d6c14c4f2c2c360d9f13f5a16f40beef1b04d8cb51d90b13d4df8667c7","kernels/v18_multitenant_lora.hpp":"73d54c1e6c4227ccb715c9b8a3bd471ea45af2831bb84556dfb6941878272be5","src/gguf_format.hpp":"5f662dcc5ad408754b378292ecf6bf700dac2b3f9191b61f881ba9e530ca9eb3","src/tiny_llama_runtime.hpp":"a0cc01e5e44f6ea6ae3354af8415fa834a1dd0153abd996b0dd63f5c51af813f","src/northstar_c_api.cpp":"ba699f49f88ec9e3f288802bcbac0c91f88e555f4c065397d95f523a0416bb5e","python/northstar_kernel/server.py":"cde4b0f9a35fad600e795955d322debc3991e6221b2a1708af995af7267ea88a","python/northstar_kernel/compiler.py":"9c420e20f590bd7f492a4ba407d0b8b3fafa602d972fa139000eac9efd0a65f8","scripts/evo_autotuner.py":"8387de54aa1a951932b6760879236016e923ac950d2bf43fb58633916d3fb56f","scripts/build_dashboard.py":"d14d11feaf117695a9a1d5c4788df80ebd3ae106f7e3d1232bb45b665cef09ae"},"kpis":[{"label":"Peak Compute (4-Core AVX2)","value":"0.0 GF/s","sub":"BitNet 1.58-bit Ternary Prefill \u00b7 14.22x weight compression","source":"silicon_receipt_x86_avx2.json","accent":"cyan"},{"label":"Decode Speedup vs OpenBLAS FP32","value":"0.00x / 8.15x","sub":"BitNet 1.58b Held-Out (8192x3072) \u00b7 Llama-3-3B Q8 Layer (M=1, KV=1024)","source":"silicon_receipt_x86_avx2.json + leaderboard_llama3_layer_4t.json","accent":"emerald"},{"label":"KV-Cache Compression (MLA)","value":"0.00x","sub":"DeepSeek-V3 MLA Absorbed Q8 \u00b7 0.0x vs unabsorbed @ 16K (0.00 ms)","source":"leaderboard_v14_mla_4t.json","accent":"violet"},{"label":"Continuous Batching KV RAM Saved","value":"70.15%","sub":"v12 CoW Shared-Prefix Paged KV \u00b7 407 pad tokens cut \u00b7 2.15x throughput","source":"leaderboard_v12_scheduler_4t.json","accent":"amber"}],"charts":{"decode":{"title":"Decode MatMul Roofline (M=1, 4 Threads)","subtitle":"GFLOP/s & Speedup vs OpenBLAS FP32 across Train & Held-Out Llama Shapes (results/leaderboard_v5_4t.json + leaderboard_v15_ternary_4t.json)","categories":["decode_4096x4096","decode_11008x4096","decode_3072x3072","decode_8192x3072"],"series":[{"key":"openblas_fp32_ceil","label":"OpenBLAS FP32","color":"#64748b","points":[{"shape":"decode_4096x4096","split":"train","ms":1.4247,"gflops":23.553,"speedup":1.0,"nrmse":4.047e-07,"label":"OpenBLAS FP32"},{"shape":"decode_11008x4096","split":"train","ms":7.3078,"gflops":12.34,"speedup":1.0,"nrmse":4.099e-07,"label":"OpenBLAS FP32"},{"shape":"decode_3072x3072","split":"heldout","ms":0.7191,"gflops":26.246,"speedup":1.0,"nrmse":3.529e-07,"label":"OpenBLAS FP32"},{"shape":"decode_8192x3072","split":"heldout","ms":2.2434,"gflops":22.436,"speedup":1.0,"nrmse":3.554e-07,"label":"OpenBLAS FP32"}]},{"key":"v3_avx2_omp","label":"v3 AVX2 OMP (Q8)","color":"#3b82f6","points":[{"shape":"decode_4096x4096","split":"train","ms":0.4731,"gflops":70.921,"speedup":3.011,"nrmse":2.202e-07,"label":"v3 AVX2 OMP (Q8)"},{"shape":"decode_11008x4096","split":"train","ms":2.2381,"gflops":40.293,"speedup":3.265,"nrmse":2.144e-07,"label":"v3 AVX2 OMP (Q8)"},{"shape":"decode_3072x3072","split":"heldout","ms":0.4168,"gflops":45.286,"speedup":1.725,"nrmse":1.872e-07,"label":"v3 AVX2 OMP (Q8)"},{"shape":"decode_8192x3072","split":"heldout","ms":0.7875,"gflops":63.91,"speedup":2.849,"nrmse":1.887e-07,"label":"v3 AVX2 OMP (Q8)"}]},{"key":"v5_q8_l2_dp","label":"v5 Q8 L2 DP","color":"#06b6d4","points":[{"shape":"decode_4096x4096","split":"train","ms":0.3352,"gflops":100.095,"speedup":4.25,"nrmse":0.003769,"label":"v5 Q8 L2 DP"},{"shape":"decode_11008x4096","split":"train","ms":1.425,"gflops":63.284,"speedup":5.128,"nrmse":0.003774,"label":"v5 Q8 L2 DP"},{"shape":"decode_3072x3072","split":"heldout","ms":0.22,"gflops":85.778,"speedup":3.268,"nrmse":0.003745,"label":"v5 Q8 L2 DP"},{"shape":"decode_8192x3072","split":"heldout","ms":0.5653,"gflops":89.032,"speedup":3.968,"nrmse":0.003732,"label":"v5 Q8 L2 DP"}]},{"key":"v5_q4_avx2_dp","label":"v5 Q4_0 AVX2 DP","color":"#10b981","points":[{"shape":"decode_4096x4096","split":"train","ms":0.2866,"gflops":117.059,"speedup":4.97,"nrmse":0.003773,"label":"v5 Q4_0 AVX2 DP"},{"shape":"decode_11008x4096","split":"train","ms":1.1263,"gflops":80.068,"speedup":6.489,"nrmse":0.003629,"label":"v5 Q4_0 AVX2 DP"},{"shape":"decode_3072x3072","split":"heldout","ms":0.1652,"gflops":114.227,"speedup":4.352,"nrmse":0.003731,"label":"v5 Q4_0 AVX2 DP"},{"shape":"decode_8192x3072","split":"heldout","ms":0.5116,"gflops":98.39,"speedup":4.385,"nrmse":0.003702,"label":"v5 Q4_0 AVX2 DP"}]},{"key":"v15_bitnet_ternary","label":"v15 BitNet 1.58b","color":"#f59e0b","points":[{"shape":"decode_4096x4096","split":"train","ms":0.3839,"gflops":87.407,"speedup":10.458,"nrmse":0.00409,"label":"v15 BitNet 1.58b"},{"shape":"decode_11008x4096","split":"train","ms":1.5181,"gflops":59.403,"speedup":10.539,"nrmse":0.003899,"label":"v15 BitNet 1.58b"},{"shape":"decode_3072x3072","split":"heldout","ms":0.2869,"gflops":65.784,"speedup":27.886,"nrmse":0.00392,"label":"v15 BitNet 1.58b"},{"shape":"decode_8192x3072","split":"heldout","ms":0.6804,"gflops":73.973,"speedup":11.747,"nrmse":0.003924,"label":"v15 BitNet 1.58b"}]}]},"prefill":{"title":"Prefill MatMul Throughput (GFLOP/s, 4 Threads)","subtitle":"Compute-bound regime across Train & Held-Out Prefill Shapes \u00b7 Dashed line marks signed receipt peak (346.63 GF/s BitNet 1.58b)","categories":["prefill_32x4096","prefill_16x4096","prefill_64x3072"],"peak_ref_gflops":346.63,"peak_ref_label":"Receipt Peak: 346.63 GF/s (BitNet 1.58b)","series":[{"key":"openblas_fp32_ceil","label":"OpenBLAS FP32","color":"#64748b","points":[{"shape":"prefill_32x4096","split":"train","ms":8.5465,"gflops":125.635,"speedup":1.0,"nrmse":2.408e-07,"label":"OpenBLAS FP32"},{"shape":"prefill_16x4096","split":"heldout","ms":6.0682,"gflops":88.472,"speedup":1.0,"nrmse":2.404e-07,"label":"OpenBLAS FP32"},{"shape":"prefill_64x3072","split":"heldout","ms":10.2742,"gflops":117.572,"speedup":1.0,"nrmse":3.15e-07,"label":"OpenBLAS FP32"}]},{"key":"v4_avx2_int8_dp","label":"v4 INT8 DP","color":"#3b82f6","points":[{"shape":"prefill_32x4096","split":"train","ms":7.3263,"gflops":146.561,"speedup":1.167,"nrmse":0.00375,"label":"v4 INT8 DP"},{"shape":"prefill_16x4096","split":"heldout","ms":4.4523,"gflops":120.583,"speedup":1.363,"nrmse":0.00375,"label":"v4 INT8 DP"},{"shape":"prefill_64x3072","split":"heldout","ms":7.9195,"gflops":152.531,"speedup":1.297,"nrmse":0.00376,"label":"v4 INT8 DP"}]},{"key":"v5_q8_l2_dp","label":"v5 Q8 L2 DP","color":"#06b6d4","points":[{"shape":"prefill_32x4096","split":"train","ms":7.1589,"gflops":149.987,"speedup":1.194,"nrmse":0.00375,"label":"v5 Q8 L2 DP"},{"shape":"prefill_16x4096","split":"heldout","ms":4.2338,"gflops":126.807,"speedup":1.433,"nrmse":0.00375,"label":"v5 Q8 L2 DP"},{"shape":"prefill_64x3072","split":"heldout","ms":8.0153,"gflops":150.707,"speedup":1.282,"nrmse":0.00376,"label":"v5 Q8 L2 DP"}]},{"key":"v5_q4_avx2_dp","label":"v5 Q4_0 AVX2 DP","color":"#10b981","points":[{"shape":"prefill_32x4096","split":"train","ms":6.0877,"gflops":176.379,"speedup":1.404,"nrmse":0.003752,"label":"v5 Q4_0 AVX2 DP"},{"shape":"prefill_16x4096","split":"heldout","ms":3.2772,"gflops":163.818,"speedup":1.852,"nrmse":0.003769,"label":"v5 Q4_0 AVX2 DP"},{"shape":"prefill_64x3072","split":"heldout","ms":6.9685,"gflops":173.347,"speedup":1.474,"nrmse":0.00374,"label":"v5 Q4_0 AVX2 DP"}]},{"key":"v13_autotuner","label":"v13 Evo Champion (Q4)","color":"#a855f7","points":[{"shape":"prefill_32x4096","split":"train","ms":6.3869,"gflops":168.118,"speedup":1.3313,"nrmse":0.0037491,"label":"v13 Evo Champion (Q4) (vs default)"},null,{"shape":"prefill_64x3072","split":"heldout","ms":7.0927,"gflops":170.31,"speedup":1.0774,"nrmse":0.0037661,"label":"v13 Evo Champion (Q4) (vs default)"}]},{"key":"v15_bitnet_ternary","label":"v15 BitNet 1.58b","color":"#f59e0b","points":[{"shape":"prefill_32x4096","split":"train","ms":12.0029,"gflops":89.457,"speedup":8.998,"nrmse":0.003898,"label":"v15 BitNet 1.58b"},{"shape":"prefill_16x4096","split":"heldout","ms":8.0073,"gflops":67.047,"speedup":13.488,"nrmse":0.003881,"label":"v15 BitNet 1.58b"},{"shape":"prefill_64x3072","split":"heldout","ms":11.8255,"gflops":102.149,"speedup":4.397,"nrmse":0.003903,"label":"v15 BitNet 1.58b"}]}]},"attn":{"title":"Long-Context Decode Attention Latency (ms, Lower is Better)","subtitle":"v6 FP32 FlashAttention vs v7 Paged Q8_0 KV vs v14 DeepSeek-V3 Absorbed MLA (KV = 1K to 16K)","categories":["KV=1024","KV=4096","KV=8192","KV=16384"],"series":[{"key":"v6_fp32","label":"v6 FlashAttention FP32","color":"#64748b","points":[{"shape":"decode_q1_kv1024","split":"long-ctx","ms":0.3223,"gflops":39.04,"speedup":1.0,"nrmse":5.655e-07,"extra":"KV RAM: 8.0 MB","label":"v6 FlashAttention FP32"},{"shape":"decode_q1_kv4096","split":"long-ctx","ms":1.7058,"gflops":29.51,"speedup":1.0,"nrmse":1.182e-06,"extra":"KV RAM: 32.0 MB","label":"v6 FlashAttention FP32"},{"shape":"decode_q1_kv8192","split":"long-ctx","ms":3.955,"gflops":25.45,"speedup":1.0,"nrmse":1.617e-06,"extra":"KV RAM: 64.0 MB","label":"v6 FlashAttention FP32"},{"shape":"decode_q1_kv16384","split":"long-ctx","ms":6.5259,"gflops":30.85,"speedup":1.0,"nrmse":2.321e-06,"extra":"KV RAM: 128.0 MB","label":"v6 FlashAttention FP32"}]},{"key":"v7_paged_q8","label":"v7 Paged Q8_0 KV","color":"#06b6d4","points":[{"shape":"decode_q1_kv1024","split":"long-ctx","ms":0.1922,"gflops":65.47,"speedup":1.68,"nrmse":0.004141,"extra":"KV RAM: 2.25 MB (3.56x)","label":"v7 Paged Q8_0 KV"},{"shape":"decode_q1_kv4096","split":"long-ctx","ms":0.8369,"gflops":60.14,"speedup":2.04,"nrmse":0.004353,"extra":"KV RAM: 9.0 MB (3.56x)","label":"v7 Paged Q8_0 KV"},{"shape":"decode_q1_kv8192","split":"long-ctx","ms":1.7052,"gflops":59.03,"speedup":2.32,"nrmse":0.004091,"extra":"KV RAM: 18.0 MB (3.56x)","label":"v7 Paged Q8_0 KV"},{"shape":"decode_q1_kv16384","split":"long-ctx","ms":2.3053,"gflops":87.33,"speedup":2.83,"nrmse":0.004229,"extra":"KV RAM: 36.0 MB (3.56x)","label":"v7 Paged Q8_0 KV"}]},{"key":"v14_mla_fp32","label":"v14 MLA Absorbed FP32","color":"#a855f7","points":[{"shape":"mla_decode_kv1024","split":"mla","ms":0.5197,"gflops":null,"speedup":1529.36,"nrmse":3.719e-07,"extra":"KV Compression: 8.0x vs MHA","label":"v14 MLA Absorbed FP32"},{"shape":"mla_decode_kv4096","split":"mla","ms":1.6354,"gflops":null,"speedup":2237.29,"nrmse":4.672e-07,"extra":"KV Compression: 8.0x vs MHA","label":"v14 MLA Absorbed FP32"},{"shape":"mla_decode_kv8192","split":"mla","ms":5.5766,"gflops":null,"speedup":1438.8,"nrmse":5.103e-07,"extra":"KV Compression: 8.0x vs MHA","label":"v14 MLA Absorbed FP32"},{"shape":"mla_decode_kv16384","split":"mla","ms":6.9121,"gflops":null,"speedup":2236.17,"nrmse":6.034e-07,"extra":"KV Compression: 8.0x vs MHA","label":"v14 MLA Absorbed FP32"}]},{"key":"v14_mla_q8","label":"v14 MLA Absorbed Q8","color":"#10b981","points":[{"shape":"mla_decode_kv1024","split":"mla","ms":0.6243,"gflops":null,"speedup":1273.06,"nrmse":0.007639,"extra":"KV Compression: 28.44x vs MHA","label":"v14 MLA Absorbed Q8"},{"shape":"mla_decode_kv4096","split":"mla","ms":1.3163,"gflops":null,"speedup":2779.65,"nrmse":0.006586,"extra":"KV Compression: 28.44x vs MHA","label":"v14 MLA Absorbed Q8"},{"shape":"mla_decode_kv8192","split":"mla","ms":4.6656,"gflops":null,"speedup":1719.74,"nrmse":0.005965,"extra":"KV Compression: 28.44x vs MHA","label":"v14 MLA Absorbed Q8"},{"shape":"mla_decode_kv16384","split":"mla","ms":4.6916,"gflops":null,"speedup":3294.56,"nrmse":0.005499,"extra":"KV Compression: 28.44x vs MHA","label":"v14 MLA Absorbed Q8"}]}]},"e2e":{"title":"End-to-End Serving Speedups (v8 Fused Layer / v10 Speculative / v12 Batching)","subtitle":"Verified end-to-end speedups vs each track's baseline (higher is better)","categories":["v8 Decode Q4\n(vs FP32)","v8 Decode Q8\n(vs FP32)","v8 Prefill Q4\n(vs FP32)","v10 Spec \u03b3=8 \u03b1=.95\n(vs AR M=1)","v12 Cont. Batch\nThroughput","v12 Cont. Batch\np50 TTFT"],"series":[{"key":"e2e_speedup","label":"Measured Speedup (x)","color":"#10b981","points":[{"shape":"v8 decode_m1_kv1024 (Q4)","split":"e2e","ms":3.371,"gflops":10.59,"throughput_unit":"28L tok/s","speedup":9.447,"nrmse":0.01181,"extra":"Baseline FP32: 31.849 ms","label":"v8 Fused Q4 Layer"},{"shape":"v8 decode_m1_kv1024 (Q8)","split":"e2e","ms":3.949,"gflops":9.04,"throughput_unit":"28L tok/s","speedup":8.065,"nrmse":0.01257,"extra":"Baseline FP32: 31.849 ms","label":"v8 Fused Q8 Layer"},{"shape":"v8 prefill_m64_kv64 (Q4)","split":"e2e","ms":76.472,"gflops":29.89,"throughput_unit":"28L tok/s","speedup":1.431,"nrmse":0.007185,"extra":"Baseline FP32: 109.419 ms","label":"v8 Fused Q4 Prefill"},{"shape":"v10 Speculative \u03b3=8 \u03b1=0.95","split":"e2e","ms":8.509,"gflops":16.79,"throughput_unit":"28L tok/s","speedup":1.711,"nrmse":0.0,"extra":"Includes 10% draft budget \u00b7 AR M=1: 9.81 tok/s","label":"v10 Speculative Decode"},{"shape":"v12 Continuous Batching (16 req)","split":"e2e","ms":623.18,"gflops":502.263,"throughput_unit":"tok/s","speedup":2.15,"nrmse":5.96e-08,"extra":"Static: 233.648 tok/s \u00b7 0 wasted pad tokens","label":"v12 Scheduler Throughput"},{"shape":"v12 Shared-Prefix p50 TTFT","split":"e2e","ms":105.653,"gflops":502.263,"throughput_unit":"tok/s","speedup":4.236,"nrmse":8.941e-08,"extra":"Static p50 TTFT: 447.538 ms \u00b7 KV RAM saved: 70.15%","label":"v12 Scheduler p50 TTFT"}]}]}},"rows":[{"milestone":"v0","category":"v0-v5","impl":"v0_scalar (q8_matmul)","shape":"decode_4096x4096","split":"train","ms":17.781,"throughput":1.887,"throughput_unit":"GF/s","speedup":0.144,"err":3.052e-05,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v1","category":"v0-v5","impl":"v1_avx2_basic (q8_matmul)","shape":"decode_4096x4096","split":"train","ms":2.2188,"throughput":15.123,"throughput_unit":"GF/s","speedup":1.151,"err":3.052e-05,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v2","category":"v0-v5","impl":"v2_avx2_tiled (q8_matmul)","shape":"decode_4096x4096","split":"train","ms":1.9843,"throughput":16.91,"throughput_unit":"GF/s","speedup":1.287,"err":3.052e-05,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v3","category":"v0-v5","impl":"v3_avx2_omp (q8_matmul)","shape":"decode_4096x4096","split":"train","ms":0.4406,"throughput":76.154,"throughput_unit":"GF/s","speedup":5.798,"err":3.052e-05,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v0","category":"v0-v5","impl":"v0_scalar (q8_matmul)","shape":"decode_11008x4096","split":"train","ms":49.4663,"throughput":1.823,"throughput_unit":"GF/s","speedup":0.155,"err":5.341e-05,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v1","category":"v0-v5","impl":"v1_avx2_basic (q8_matmul)","shape":"decode_11008x4096","split":"train","ms":7.0787,"throughput":12.739,"throughput_unit":"GF/s","speedup":1.081,"err":3.052e-05,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v2","category":"v0-v5","impl":"v2_avx2_tiled (q8_matmul)","shape":"decode_11008x4096","split":"train","ms":6.2734,"throughput":14.374,"throughput_unit":"GF/s","speedup":1.22,"err":3.052e-05,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v3","category":"v0-v5","impl":"v3_avx2_omp (q8_matmul)","shape":"decode_11008x4096","split":"train","ms":1.6699,"throughput":54.002,"throughput_unit":"GF/s","speedup":4.584,"err":3.052e-05,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v1","category":"v0-v5","impl":"v1_avx2_basic (q8_matmul)","shape":"prefill_32x4096","split":"train","ms":69.7341,"throughput":15.398,"throughput_unit":"GF/s","speedup":0.153,"err":3.433e-05,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v2","category":"v0-v5","impl":"v2_avx2_tiled (q8_matmul)","shape":"prefill_32x4096","split":"train","ms":49.529,"throughput":21.679,"throughput_unit":"GF/s","speedup":0.216,"err":3.433e-05,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v3","category":"v0-v5","impl":"v3_avx2_omp (q8_matmul)","shape":"prefill_32x4096","split":"train","ms":12.4136,"throughput":86.498,"throughput_unit":"GF/s","speedup":0.861,"err":3.433e-05,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v0","category":"v0-v5","impl":"v0_scalar (q8_matmul)","shape":"decode_3072x3072","split":"heldout","ms":9.7576,"throughput":1.934,"throughput_unit":"GF/s","speedup":0.068,"err":3.052e-05,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v1","category":"v0-v5","impl":"v1_avx2_basic (q8_matmul)","shape":"decode_3072x3072","split":"heldout","ms":0.9768,"throughput":19.322,"throughput_unit":"GF/s","speedup":0.683,"err":2.241e-05,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v2","category":"v0-v5","impl":"v2_avx2_tiled (q8_matmul)","shape":"decode_3072x3072","split":"heldout","ms":0.9815,"throughput":19.23,"throughput_unit":"GF/s","speedup":0.679,"err":2.241e-05,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v3","category":"v0-v5","impl":"v3_avx2_omp (q8_matmul)","shape":"decode_3072x3072","split":"heldout","ms":0.2277,"throughput":82.878,"throughput_unit":"GF/s","speedup":2.928,"err":2.241e-05,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v0","category":"v0-v5","impl":"v0_scalar (q8_matmul)","shape":"decode_8192x3072","split":"heldout","ms":26.3674,"throughput":1.909,"throughput_unit":"GF/s","speedup":0.085,"err":2.67e-05,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v1","category":"v0-v5","impl":"v1_avx2_basic (q8_matmul)","shape":"decode_8192x3072","split":"heldout","ms":3.9154,"throughput":12.855,"throughput_unit":"GF/s","speedup":0.575,"err":2.289e-05,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v2","category":"v0-v5","impl":"v2_avx2_tiled (q8_matmul)","shape":"decode_8192x3072","split":"heldout","ms":3.846,"throughput":13.087,"throughput_unit":"GF/s","speedup":0.586,"err":2.289e-05,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v3","category":"v0-v5","impl":"v3_avx2_omp (q8_matmul)","shape":"decode_8192x3072","split":"heldout","ms":0.7822,"throughput":64.35,"throughput_unit":"GF/s","speedup":2.879,"err":2.289e-05,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v0","category":"v0-v5","impl":"v0_scalar (q8_matmul)","shape":"prefill_16x4096","split":"heldout","ms":280.8636,"throughput":1.912,"throughput_unit":"GF/s","speedup":0.021,"err":4.959e-05,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v1","category":"v0-v5","impl":"v1_avx2_basic (q8_matmul)","shape":"prefill_16x4096","split":"heldout","ms":35.6908,"throughput":15.042,"throughput_unit":"GF/s","speedup":0.167,"err":3.052e-05,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v2","category":"v0-v5","impl":"v2_avx2_tiled (q8_matmul)","shape":"prefill_16x4096","split":"heldout","ms":24.3221,"throughput":22.073,"throughput_unit":"GF/s","speedup":0.245,"err":3.052e-05,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v3","category":"v0-v5","impl":"v3_avx2_omp (q8_matmul)","shape":"prefill_16x4096","split":"heldout","ms":6.5328,"throughput":82.181,"throughput_unit":"GF/s","speedup":0.91,"err":3.052e-05,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v1","category":"v0-v5","impl":"v1_avx2_basic (q8_matmul)","shape":"prefill_64x3072","split":"heldout","ms":66.0654,"throughput":18.284,"throughput_unit":"GF/s","speedup":0.103,"err":2.67e-05,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v2","category":"v0-v5","impl":"v2_avx2_tiled (q8_matmul)","shape":"prefill_64x3072","split":"heldout","ms":52.7957,"throughput":22.88,"throughput_unit":"GF/s","speedup":0.128,"err":2.67e-05,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v3","category":"v0-v5","impl":"v3_avx2_omp (q8_matmul)","shape":"prefill_64x3072","split":"heldout","ms":13.2131,"throughput":91.421,"throughput_unit":"GF/s","speedup":0.513,"err":2.67e-05,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v0","category":"v0-v5","impl":"v0_scalar (rmsnorm_swiglu)","shape":"norm_128x4096","split":"train","ms":4.8286,"throughput":1.086,"throughput_unit":"GF/s","speedup":1.034,"err":3.576e-06,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v1","category":"v0-v5","impl":"v1_avx2_basic (rmsnorm_swiglu)","shape":"norm_128x4096","split":"train","ms":0.882,"throughput":5.944,"throughput_unit":"GF/s","speedup":5.661,"err":5.96e-07,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v2","category":"v0-v5","impl":"v2_avx2_tiled (rmsnorm_swiglu)","shape":"norm_128x4096","split":"train","ms":0.7841,"throughput":6.686,"throughput_unit":"GF/s","speedup":6.367,"err":4.768e-07,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v3","category":"v0-v5","impl":"v3_avx2_omp (rmsnorm_swiglu)","shape":"norm_128x4096","split":"train","ms":0.3224,"throughput":16.26,"throughput_unit":"GF/s","speedup":15.486,"err":4.768e-07,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v0","category":"v0-v5","impl":"v0_scalar (rmsnorm_swiglu)","shape":"norm_512x4096","split":"train","ms":19.4643,"throughput":1.077,"throughput_unit":"GF/s","speedup":1.076,"err":3.099e-06,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v1","category":"v0-v5","impl":"v1_avx2_basic (rmsnorm_swiglu)","shape":"norm_512x4096","split":"train","ms":3.9526,"throughput":5.306,"throughput_unit":"GF/s","speedup":5.299,"err":9.537e-07,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v2","category":"v0-v5","impl":"v2_avx2_tiled (rmsnorm_swiglu)","shape":"norm_512x4096","split":"train","ms":3.9541,"throughput":5.304,"throughput_unit":"GF/s","speedup":5.297,"err":4.768e-07,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v3","category":"v0-v5","impl":"v3_avx2_omp (rmsnorm_swiglu)","shape":"norm_512x4096","split":"train","ms":1.4674,"throughput":14.291,"throughput_unit":"GF/s","speedup":14.273,"err":4.768e-07,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v0","category":"v0-v5","impl":"v0_scalar (rmsnorm_swiglu)","shape":"norm_256x3072","split":"heldout","ms":7.3428,"throughput":1.071,"throughput_unit":"GF/s","speedup":1.037,"err":2.384e-06,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v1","category":"v0-v5","impl":"v1_avx2_basic (rmsnorm_swiglu)","shape":"norm_256x3072","split":"heldout","ms":1.3797,"throughput":5.7,"throughput_unit":"GF/s","speedup":5.521,"err":4.768e-07,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v2","category":"v0-v5","impl":"v2_avx2_tiled (rmsnorm_swiglu)","shape":"norm_256x3072","split":"heldout","ms":1.1703,"throughput":6.72,"throughput_unit":"GF/s","speedup":6.509,"err":4.768e-07,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v3","category":"v0-v5","impl":"v3_avx2_omp (rmsnorm_swiglu)","shape":"norm_256x3072","split":"heldout","ms":0.5051,"throughput":15.569,"throughput_unit":"GF/s","speedup":15.081,"err":4.768e-07,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v0","category":"v0-v5","impl":"v0_scalar (rmsnorm_swiglu)","shape":"norm_1024x2048","split":"heldout","ms":20.0969,"throughput":1.044,"throughput_unit":"GF/s","speedup":1.049,"err":2.503e-06,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v1","category":"v0-v5","impl":"v1_avx2_basic (rmsnorm_swiglu)","shape":"norm_1024x2048","split":"heldout","ms":3.9951,"throughput":5.249,"throughput_unit":"GF/s","speedup":5.275,"err":4.768e-07,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v2","category":"v0-v5","impl":"v2_avx2_tiled (rmsnorm_swiglu)","shape":"norm_1024x2048","split":"heldout","ms":3.7927,"throughput":5.53,"throughput_unit":"GF/s","speedup":5.557,"err":5.96e-07,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v3","category":"v0-v5","impl":"v3_avx2_omp (rmsnorm_swiglu)","shape":"norm_1024x2048","split":"heldout","ms":1.4188,"throughput":14.781,"throughput_unit":"GF/s","speedup":14.854,"err":5.96e-07,"err_kind":"MaxAbs","passed":true,"notes":"leaderboard_4t.json"},{"milestone":"v4","category":"v0-v5","impl":"v4_avx2_int8_dp","shape":"decode_4096x4096","split":"train","ms":0.2497,"throughput":134.39,"throughput_unit":"GF/s","speedup":5.706,"err":0.003769,"err_kind":"NRMSE","passed":true,"notes":"leaderboard_v5_4t.json"},{"milestone":"v5","category":"v0-v5","impl":"v5_q8_l2_dp","shape":"decode_4096x4096","split":"train","ms":0.3352,"throughput":100.095,"throughput_unit":"GF/s","speedup":4.25,"err":0.003769,"err_kind":"NRMSE","passed":true,"notes":"leaderboard_v5_4t.json"},{"milestone":"v5","category":"v0-v5","impl":"v5_q4_avx2_dp","shape":"decode_4096x4096","split":"train","ms":0.2866,"throughput":117.059,"throughput_unit":"GF/s","speedup":4.97,"err":0.003773,"err_kind":"NRMSE","passed":true,"notes":"leaderboard_v5_4t.json"},{"milestone":"v4","category":"v0-v5","impl":"v4_avx2_int8_dp","shape":"decode_11008x4096","split":"train","ms":1.7837,"throughput":50.556,"throughput_unit":"GF/s","speedup":4.097,"err":0.003774,"err_kind":"NRMSE","passed":true,"notes":"leaderboard_v5_4t.json"},{"milestone":"v5","category":"v0-v5","impl":"v5_q8_l2_dp","shape":"decode_11008x4096","split":"train","ms":1.425,"throughput":63.284,"throughput_unit":"GF/s","speedup":5.128,"err":0.003774,"err_kind":"NRMSE","passed":true,"notes":"leaderboard_v5_4t.json"},{"milestone":"v5","category":"v0-v5","impl":"v5_q4_avx2_dp","shape":"decode_11008x4096","split":"train","ms":1.1263,"throughput":80.068,"throughput_unit":"GF/s","speedup":6.489,"err":0.003629,"err_kind":"NRMSE","passed":true,"notes":"leaderboard_v5_4t.json"},{"milestone":"v4","category":"v0-v5","impl":"v4_avx2_int8_dp","shape":"prefill_32x4096","split":"train","ms":7.3263,"throughput":146.561,"throughput_unit":"GF/s","speedup":1.167,"err":0.00375,"err_kind":"NRMSE","passed":true,"notes":"leaderboard_v5_4t.json"},{"milestone":"v5","category":"v0-v5","impl":"v5_q8_l2_dp","shape":"prefill_32x4096","split":"train","ms":7.1589,"throughput":149.987,"throughput_unit":"GF/s","speedup":1.194,"err":0.00375,"err_kind":"NRMSE","passed":true,"notes":"leaderboard_v5_4t.json"},{"milestone":"v5","category":"v0-v5","impl":"v5_q4_avx2_dp","shape":"prefill_32x4096","split":"train","ms":6.0877,"throughput":176.379,"throughput_unit":"GF/s","speedup":1.404,"err":0.003752,"err_kind":"NRMSE","passed":true,"notes":"leaderboard_v5_4t.json"},{"milestone":"v4","category":"v0-v5","impl":"v4_avx2_int8_dp","shape":"decode_3072x3072","split":"heldout","ms":0.2454,"throughput":76.92,"throughput_unit":"GF/s","speedup":2.931,"err":0.003745,"err_kind":"NRMSE","passed":true,"notes":"leaderboard_v5_4t.json"},{"milestone":"v5","category":"v0-v5","impl":"v5_q8_l2_dp","shape":"decode_3072x3072","split":"heldout","ms":0.22,"throughput":85.778,"throughput_unit":"GF/s","speedup":3.268,"err":0.003745,"err_kind":"NRMSE","passed":true,"notes":"leaderboard_v5_4t.json"},{"milestone":"v5","category":"v0-v5","impl":"v5_q4_avx2_dp","shape":"decode_3072x3072","split":"heldout","ms":0.1652,"throughput":114.227,"throughput_unit":"GF/s","speedup":4.352,"err":0.003731,"err_kind":"NRMSE","passed":true,"notes":"leaderboard_v5_4t.json"},{"milestone":"v4","category":"v0-v5","impl":"v4_avx2_int8_dp","shape":"decode_8192x3072","split":"heldout","ms":0.5286,"throughput":95.219,"throughput_unit":"GF/s","speedup":4.244,"err":0.003732,"err_kind":"NRMSE","passed":true,"notes":"leaderboard_v5_4t.json"},{"milestone":"v5","category":"v0-v5","impl":"v5_q8_l2_dp","shape":"decode_8192x3072","split":"heldout","ms":0.5653,"throughput":89.032,"throughput_unit":"GF/s","speedup":3.968,"err":0.003732,"err_kind":"NRMSE","passed":true,"notes":"leaderboard_v5_4t.json"},{"milestone":"v5","category":"v0-v5","impl":"v5_q4_avx2_dp","shape":"decode_8192x3072","split":"heldout","ms":0.5116,"throughput":98.39,"throughput_unit":"GF/s","speedup":4.385,"err":0.003702,"err_kind":"NRMSE","passed":true,"notes":"leaderboard_v5_4t.json"},{"milestone":"v4","category":"v0-v5","impl":"v4_avx2_int8_dp","shape":"prefill_16x4096","split":"heldout","ms":4.4523,"throughput":120.583,"throughput_unit":"GF/s","speedup":1.363,"err":0.00375,"err_kind":"NRMSE","passed":true,"notes":"leaderboard_v5_4t.json"},{"milestone":"v5","category":"v0-v5","impl":"v5_q8_l2_dp","shape":"prefill_16x4096","split":"heldout","ms":4.2338,"throughput":126.807,"throughput_unit":"GF/s","speedup":1.433,"err":0.00375,"err_kind":"NRMSE","passed":true,"notes":"leaderboard_v5_4t.json"},{"milestone":"v5","category":"v0-v5","impl":"v5_q4_avx2_dp","shape":"prefill_16x4096","split":"heldout","ms":3.2772,"throughput":163.818,"throughput_unit":"GF/s","speedup":1.852,"err":0.003769,"err_kind":"NRMSE","passed":true,"notes":"leaderboard_v5_4t.json"},{"milestone":"v4","category":"v0-v5","impl":"v4_avx2_int8_dp","shape":"prefill_64x3072","split":"heldout","ms":7.9195,"throughput":152.531,"throughput_unit":"GF/s","speedup":1.297,"err":0.00376,"err_kind":"NRMSE","passed":true,"notes":"leaderboard_v5_4t.json"},{"milestone":"v5","category":"v0-v5","impl":"v5_q8_l2_dp","shape":"prefill_64x3072","split":"heldout","ms":8.0153,"throughput":150.707,"throughput_unit":"GF/s","speedup":1.282,"err":0.00376,"err_kind":"NRMSE","passed":true,"notes":"leaderboard_v5_4t.json"},{"milestone":"v5","category":"v0-v5","impl":"v5_q4_avx2_dp","shape":"prefill_64x3072","split":"heldout","ms":6.9685,"throughput":173.347,"throughput_unit":"GF/s","speedup":1.474,"err":0.00374,"err_kind":"NRMSE","passed":true,"notes":"leaderboard_v5_4t.json"},{"milestone":"v6","category":"v6-v7","impl":"v6_flash_attn_fp32","shape":"decode_q1_kv512","split":"train","ms":0.0838,"throughput":75.11,"throughput_unit":"GF/s","speedup":11.96,"err":5.96e-08,"err_kind":"MaxAbs","passed":true,"notes":"Score mem saved: 45 KB"},{"milestone":"v6","category":"v6-v7","impl":"v6_flash_attn_fp32","shape":"decode_q1_kv2048","split":"train","ms":0.702,"throughput":35.85,"throughput_unit":"GF/s","speedup":4.83,"err":6.706e-08,"err_kind":"MaxAbs","passed":true,"notes":"Score mem saved: 189 KB"},{"milestone":"v6","category":"v6-v7","impl":"v6_flash_attn_fp32","shape":"prefill_q64_kv64","split":"train","ms":0.2716,"throughput":94.09,"throughput_unit":"GF/s","speedup":9.65,"err":1.192e-07,"err_kind":"MaxAbs","passed":true,"notes":"Score mem saved: 380 KB"},{"milestone":"v6","category":"v6-v7","impl":"v6_flash_attn_fp32","shape":"decode_q1_kv1024","split":"heldout","ms":0.1556,"throughput":80.88,"throughput_unit":"GF/s","speedup":7.57,"err":1.006e-07,"err_kind":"MaxAbs","passed":true,"notes":"Score mem saved: 93 KB"},{"milestone":"v6","category":"v6-v7","impl":"v6_flash_attn_fp32","shape":"decode_q1_kv4096","split":"heldout","ms":1.145,"throughput":43.96,"throughput_unit":"GF/s","speedup":5.16,"err":7.451e-08,"err_kind":"MaxAbs","passed":true,"notes":"Score mem saved: 381 KB"},{"milestone":"v6","category":"v6-v7","impl":"v6_flash_attn_fp32","shape":"prefill_q128_kv128","split":"heldout","ms":1.0229,"throughput":99.18,"throughput_unit":"GF/s","speedup":9.95,"err":1.192e-07,"err_kind":"MaxAbs","passed":true,"notes":"Score mem saved: 1532 KB"},{"milestone":"v6","category":"v6-v7","impl":"v6_rope_avx2","shape":"rope_decode_s1_p2048","split":"train","ms":0.0049,"throughput":null,"throughput_unit":"","speedup":7.49,"err":1.192e-07,"err_kind":"MaxAbs","passed":true,"notes":"AVX2 FMA RoPE"},{"milestone":"v6","category":"v6-v7","impl":"v6_rope_avx2","shape":"rope_prefill_s64_p0","split":"train","ms":0.0608,"throughput":null,"throughput_unit":"","speedup":35.68,"err":1.192e-07,"err_kind":"MaxAbs","passed":true,"notes":"AVX2 FMA RoPE"},{"milestone":"v6","category":"v6-v7","impl":"v6_rope_avx2","shape":"rope_prefill_s128_p0","split":"heldout","ms":0.0751,"throughput":null,"throughput_unit":"","speedup":54.32,"err":1.192e-07,"err_kind":"MaxAbs","passed":true,"notes":"AVX2 FMA RoPE"},{"milestone":"v6","category":"v6-v7","impl":"v6_rope_avx2","shape":"rope_prefill_s128_p4096","split":"heldout","ms":0.0816,"throughput":null,"throughput_unit":"","speedup":86.74,"err":1.192e-07,"err_kind":"MaxAbs","passed":true,"notes":"AVX2 FMA RoPE"},{"milestone":"v7","category":"v6-v7","impl":"v7_paged_q8_kv_attn","shape":"decode_q1_kv1024","split":"e2e","ms":0.1922,"throughput":65.47,"throughput_unit":"GF/s","speedup":1.68,"err":0.004141,"err_kind":"NRMSE","passed":true,"notes":"KV RAM 8.0->2.25 MB (3.56x)"},{"milestone":"v7","category":"v6-v7","impl":"v7_paged_q8_kv_attn","shape":"decode_q1_kv4096","split":"e2e","ms":0.8369,"throughput":60.14,"throughput_unit":"GF/s","speedup":2.04,"err":0.004353,"err_kind":"NRMSE","passed":true,"notes":"KV RAM 32.0->9.0 MB (3.56x)"},{"milestone":"v7","category":"v6-v7","impl":"v7_paged_q8_kv_attn","shape":"decode_q1_kv8192","split":"e2e","ms":1.7052,"throughput":59.03,"throughput_unit":"GF/s","speedup":2.32,"err":0.004091,"err_kind":"NRMSE","passed":true,"notes":"KV RAM 64.0->18.0 MB (3.56x)"},{"milestone":"v7","category":"v6-v7","impl":"v7_paged_q8_kv_attn","shape":"decode_q1_kv16384","split":"e2e","ms":2.3053,"throughput":87.33,"throughput_unit":"GF/s","speedup":2.83,"err":0.004229,"err_kind":"NRMSE","passed":true,"notes":"KV RAM 128.0->36.0 MB (3.56x)"},{"milestone":"v8","category":"v8-v10","impl":"v8_fused_layer_q4","shape":"decode_m1_kv1024","split":"e2e","ms":3.371,"throughput":10.59,"throughput_unit":"28L tok/s","speedup":9.447,"err":0.01181,"err_kind":"NRMSE","passed":true,"notes":"Llama-3-3B 1-layer measured, 28L projected"},{"milestone":"v8","category":"v8-v10","impl":"v8_fused_layer_q4","shape":"prefill_m32_kv32","split":"e2e","ms":42.453,"throughput":26.92,"throughput_unit":"28L tok/s","speedup":1.855,"err":0.005121,"err_kind":"NRMSE","passed":true,"notes":"Llama-3-3B 1-layer measured, 28L projected"},{"milestone":"v8","category":"v8-v10","impl":"v8_fused_layer_q4","shape":"prefill_m64_kv64","split":"e2e","ms":76.472,"throughput":29.89,"throughput_unit":"28L tok/s","speedup":1.431,"err":0.007185,"err_kind":"NRMSE","passed":true,"notes":"Llama-3-3B 1-layer measured, 28L projected"},{"milestone":"v9","category":"v8-v10","impl":"v9_moe_grouped_q4","shape":"decode_m1_e8_k2","split":"e2e","ms":2.544,"throughput":54.425,"throughput_unit":"GF/s","speedup":3.03,"err":0.009726,"err_kind":"NRMSE","passed":true,"notes":"393.1 tok/s \u00b7 100% routing match"},{"milestone":"v9","category":"v8-v10","impl":"v9_moe_grouped_q4","shape":"prefill_m32_e8_k2","split":"e2e","ms":31.546,"throughput":140.437,"throughput_unit":"GF/s","speedup":7.185,"err":0.0094912,"err_kind":"NRMSE","passed":true,"notes":"1014.4 tok/s \u00b7 100% routing match"},{"milestone":"v9","category":"v8-v10","impl":"v9_moe_grouped_q4","shape":"prefill_m64_e8_k2","split":"e2e","ms":54.761,"throughput":161.802,"throughput_unit":"GF/s","speedup":8.101,"err":0.0097968,"err_kind":"NRMSE","passed":true,"notes":"1168.7 tok/s \u00b7 100% routing match"},{"milestone":"v10","category":"v8-v10","impl":"v10_spec_gamma4_a0.7","shape":"4L_kv1024_g4_alpha0.7","split":"e2e","ms":15.336,"throughput":9.32,"throughput_unit":"28L tok/s","speedup":0.949,"err":0.0,"err_kind":"Exact","passed":true,"notes":"E[tok]=2.77 (incl. 10% draft budget)"},{"milestone":"v10","category":"v8-v10","impl":"v10_spec_gamma4_a0.85","shape":"4L_kv1024_g4_alpha0.85","split":"e2e","ms":11.467,"throughput":12.46,"throughput_unit":"28L tok/s","speedup":1.27,"err":0.0,"err_kind":"Exact","passed":true,"notes":"E[tok]=3.71 (incl. 10% draft budget)"},{"milestone":"v10","category":"v8-v10","impl":"v10_spec_gamma4_a0.95","shape":"4L_kv1024_g4_alpha0.95","split":"e2e","ms":9.4,"throughput":15.2,"throughput_unit":"28L tok/s","speedup":1.549,"err":0.0,"err_kind":"Exact","passed":true,"notes":"E[tok]=4.52 (incl. 10% draft budget)"},{"milestone":"v10","category":"v8-v10","impl":"v10_spec_gamma8_a0.7","shape":"4L_kv1024_g8_alpha0.7","split":"e2e","ms":19.671,"throughput":7.26,"throughput_unit":"28L tok/s","speedup":0.74,"err":0.0,"err_kind":"Exact","passed":true,"notes":"E[tok]=3.20 (incl. 10% draft budget)"},{"milestone":"v10","category":"v8-v10","impl":"v10_spec_gamma8_a0.85","shape":"4L_kv1024_g8_alpha0.85","split":"e2e","ms":12.283,"throughput":11.63,"throughput_unit":"28L tok/s","speedup":1.185,"err":0.0,"err_kind":"Exact","passed":true,"notes":"E[tok]=5.12 (incl. 10% draft budget)"},{"milestone":"v10","category":"v8-v10","impl":"v10_spec_gamma8_a0.95","shape":"4L_kv1024_g8_alpha0.95","split":"e2e","ms":8.509,"throughput":16.79,"throughput_unit":"28L tok/s","speedup":1.711,"err":0.0,"err_kind":"Exact","passed":true,"notes":"E[tok]=7.39 (incl. 10% draft budget)"},{"milestone":"v11","category":"v11-v13","impl":"v11_gguf_avx2_q8_exact","shape":"gguf_v3_p27_g32","split":"e2e","ms":5.487,"throughput":1260.32,"throughput_unit":"tok/s","speedup":1.0,"err":1.5777e-07,"err_kind":"NRMSE","passed":true,"notes":"32/32 exact tokens \u00b7 5.99 MB"},{"milestone":"v11","category":"v11-v13","impl":"v11_gguf_avx2_q4_fast","shape":"gguf_v3_p27_g32","split":"e2e","ms":0.748,"throughput":1737.94,"throughput_unit":"tok/s","speedup":1.379,"err":0.0074268,"err_kind":"NRMSE","passed":true,"notes":"32/32 exact tokens \u00b7 3.57 MB"},{"milestone":"v12","category":"v11-v13","impl":"v12_continuous_batch_cow_kv","shape":"16req_batch4_prefix512","split":"e2e","ms":623.18,"throughput":502.263,"throughput_unit":"tok/s","speedup":2.15,"err":5.96e-08,"err_kind":"MaxAbs","passed":true,"notes":"KV RAM -70.15% \u00b7 p50 TTFT 4.24x"},{"milestone":"v13","category":"v11-v13","impl":"v13_evo_bk128_bn32_pf8_ch1","shape":"decode_4096x4096","split":"train","ms":0.5109,"throughput":65.676,"throughput_unit":"GF/s","speedup":2.3663,"err":0.0038231,"err_kind":"NRMSE","passed":true,"notes":"Speedup vs default tile schedule"},{"milestone":"v13","category":"v11-v13","impl":"v13_evo_bk128_bn32_pf8_ch1","shape":"prefill_32x4096","split":"train","ms":6.3869,"throughput":168.118,"throughput_unit":"GF/s","speedup":1.3313,"err":0.0037491,"err_kind":"NRMSE","passed":true,"notes":"Speedup vs default tile schedule"},{"milestone":"v13","category":"v11-v13","impl":"v13_evo_bk128_bn32_pf8_ch1","shape":"decode_8192x3072","split":"heldout","ms":0.7271,"throughput":69.218,"throughput_unit":"GF/s","speedup":1.8297,"err":0.0037649,"err_kind":"NRMSE","passed":true,"notes":"Speedup vs default tile schedule"},{"milestone":"v13","category":"v11-v13","impl":"v13_evo_bk128_bn32_pf8_ch1","shape":"prefill_64x3072","split":"heldout","ms":7.0927,"throughput":170.31,"throughput_unit":"GF/s","speedup":1.0774,"err":0.0037661,"err_kind":"NRMSE","passed":true,"notes":"Speedup vs default tile schedule"},{"milestone":"v14","category":"v14-v16","impl":"v14_mla_absorbed_q8","shape":"mla_decode_kv1024","split":"e2e","ms":0.6243,"throughput":null,"throughput_unit":"","speedup":1273.06,"err":0.007639,"err_kind":"NRMSE","passed":true,"notes":"KV 28.44x vs MHA (0.562 MB)"},{"milestone":"v14","category":"v14-v16","impl":"v14_mla_absorbed_q8","shape":"mla_decode_kv4096","split":"e2e","ms":1.3163,"throughput":null,"throughput_unit":"","speedup":2779.65,"err":0.006586,"err_kind":"NRMSE","passed":true,"notes":"KV 28.44x vs MHA (2.25 MB)"},{"milestone":"v14","category":"v14-v16","impl":"v14_mla_absorbed_q8","shape":"mla_decode_kv8192","split":"e2e","ms":4.6656,"throughput":null,"throughput_unit":"","speedup":1719.74,"err":0.005965,"err_kind":"NRMSE","passed":true,"notes":"KV 28.44x vs MHA (4.5 MB)"},{"milestone":"v14","category":"v14-v16","impl":"v14_mla_absorbed_q8","shape":"mla_decode_kv16384","split":"e2e","ms":4.6916,"throughput":null,"throughput_unit":"","speedup":3294.56,"err":0.005499,"err_kind":"NRMSE","passed":true,"notes":"KV 28.44x vs MHA (9.0 MB)"},{"milestone":"v15","category":"v14-v16","impl":"v15_bitnet_ternary","shape":"decode_4096x4096","split":"train","ms":0.3839,"throughput":87.407,"throughput_unit":"GF/s","speedup":10.458,"err":0.00409,"err_kind":"NRMSE","passed":true,"notes":"14.22x compression (4.50 MB)"},{"milestone":"v15","category":"v14-v16","impl":"v15_bitnet_ternary","shape":"decode_11008x4096","split":"train","ms":1.5181,"throughput":59.403,"throughput_unit":"GF/s","speedup":10.539,"err":0.003899,"err_kind":"NRMSE","passed":true,"notes":"14.22x compression (12.09 MB)"},{"milestone":"v15","category":"v14-v16","impl":"v15_bitnet_ternary","shape":"prefill_32x4096","split":"train","ms":12.0029,"throughput":89.457,"throughput_unit":"GF/s","speedup":8.998,"err":0.003898,"err_kind":"NRMSE","passed":true,"notes":"14.22x compression (4.50 MB)"},{"milestone":"v15","category":"v14-v16","impl":"v15_bitnet_ternary","shape":"decode_3072x3072","split":"heldout","ms":0.2869,"throughput":65.784,"throughput_unit":"GF/s","speedup":27.886,"err":0.00392,"err_kind":"NRMSE","passed":true,"notes":"14.22x compression (2.53 MB)"},{"milestone":"v15","category":"v14-v16","impl":"v15_bitnet_ternary","shape":"decode_8192x3072","split":"heldout","ms":0.6804,"throughput":73.973,"throughput_unit":"GF/s","speedup":11.747,"err":0.003924,"err_kind":"NRMSE","passed":true,"notes":"14.22x compression (6.75 MB)"},{"milestone":"v15","category":"v14-v16","impl":"v15_bitnet_ternary","shape":"prefill_16x4096","split":"heldout","ms":8.0073,"throughput":67.047,"throughput_unit":"GF/s","speedup":13.488,"err":0.003881,"err_kind":"NRMSE","passed":true,"notes":"14.22x compression (4.50 MB)"},{"milestone":"v15","category":"v14-v16","impl":"v15_bitnet_ternary","shape":"prefill_64x3072","split":"heldout","ms":11.8255,"throughput":102.149,"throughput_unit":"GF/s","speedup":4.397,"err":0.003903,"err_kind":"NRMSE","passed":true,"notes":"14.22x compression (2.53 MB)"},{"milestone":"v16","category":"v14-v16","impl":"v16_graph_fusion_compiler","shape":"transformer_block_nodes_17to10","split":"e2e","ms":0.0283,"throughput":null,"throughput_unit":"","speedup":1.813,"err":1.192093e-07,"err_kind":"MaxAbs","passed":true,"notes":"Nodes -41.2% \u00b7 DRAM -66.3%"},{"milestone":"sse","category":"v11-v13","impl":"openai_sse_server_q8","shape":"5req_16tok_stream_sse","split":"e2e","ms":2.2373,"throughput":1465.85,"throughput_unit":"tok/s","speedup":null,"err":null,"err_kind":"","passed":true,"notes":"Mean 1316.8 tok/s \u00b7 ITL 0.66 ms"},{"milestone":"v17","category":"v17-v18","impl":"recurrent_decode","shape":"decode_step_l1","split":"e2e","ms":null,"throughput":null,"throughput_unit":"","speedup":6.45,"err":4.583e-08,"err_kind":"NRMSE","passed":true,"notes":"Track 1 \u2014 Mamba-2 Linear-Time State-Space Dual (SSD) & O(1) Recurrent Decode (v17_mamba2_ssd)"},{"milestone":"v17","category":"v17-v18","impl":"chunked_ssd","shape":"prefill_l512","split":"e2e","ms":null,"throughput":null,"throughput_unit":"","speedup":5.13,"err":8.603e-08,"err_kind":"NRMSE","passed":true,"notes":"Track 1 \u2014 Mamba-2 Linear-Time State-Space Dual (SSD) & O(1) Recurrent Decode (v17_mamba2_ssd)"},{"milestone":"v17","category":"v17-v18","impl":"chunked_ssd","shape":"prefill_l2048","split":"e2e","ms":null,"throughput":null,"throughput_unit":"","speedup":4.93,"err":9.151e-08,"err_kind":"NRMSE","passed":true,"notes":"Track 1 \u2014 Mamba-2 Linear-Time State-Space Dual (SSD) & O(1) Recurrent Decode (v17_mamba2_ssd)"},{"milestone":"v17","category":"v17-v18","impl":"chunked_ssd","shape":"prefill_l8192","split":"e2e","ms":null,"throughput":null,"throughput_unit":"","speedup":6.05,"err":8.859e-08,"err_kind":"NRMSE","passed":true,"notes":"Track 1 \u2014 Mamba-2 Linear-Time State-Space Dual (SSD) & O(1) Recurrent Decode (v17_mamba2_ssd)"},{"milestone":"v18","category":"v17-v18","impl":"openblas_fp32_per_req","shape":"batch_m16_8adapters","split":"e2e","ms":15.957,"throughput":19.172,"throughput_unit":"GF/s","speedup":1.0,"err":3.448e-07,"err_kind":"NRMSE","passed":true,"notes":"v18_multitenant_lora"},{"milestone":"v18","category":"v17-v18","impl":"v18_multitenant_lora_q4","shape":"batch_m16_8adapters","split":"e2e","ms":2.0041,"throughput":152.646,"throughput_unit":"GF/s","speedup":7.962,"err":0.003724,"err_kind":"NRMSE","passed":true,"notes":"v18_multitenant_lora"},{"milestone":"v18","category":"v17-v18","impl":"openblas_fp32_per_req","shape":"batch_m32_8adapters","split":"e2e","ms":23.1597,"throughput":26.418,"throughput_unit":"GF/s","speedup":1.0,"err":3.42e-07,"err_kind":"NRMSE","passed":true,"notes":"v18_multitenant_lora"},{"milestone":"v18","category":"v17-v18","impl":"v18_multitenant_lora_q4","shape":"batch_m32_8adapters","split":"e2e","ms":4.8659,"throughput":125.741,"throughput_unit":"GF/s","speedup":4.76,"err":0.003727,"err_kind":"NRMSE","passed":true,"notes":"v18_multitenant_lora"},{"milestone":"v18","category":"v17-v18","impl":"openblas_fp32_per_req","shape":"batch_m64_8adapters","split":"e2e","ms":50.6153,"throughput":24.176,"throughput_unit":"GF/s","speedup":1.0,"err":3.449e-07,"err_kind":"NRMSE","passed":true,"notes":"v18_multitenant_lora"},{"milestone":"v18","category":"v17-v18","impl":"v18_multitenant_lora_q4","shape":"batch_m64_8adapters","split":"e2e","ms":7.454,"throughput":164.164,"throughput_unit":"GF/s","speedup":6.79,"err":0.003744,"err_kind":"NRMSE","passed":true,"notes":"v18_multitenant_lora"}],"has_v17_v18":true,"inventory":[{"file":"results/leaderboard_4t.json","present":true,"optional":false,"bytes":13642},{"file":"results/leaderboard_v5_4t.json","present":true,"optional":false,"bytes":8894},{"file":"results/leaderboard_attn_4t.json","present":true,"optional":false,"bytes":3772},{"file":"results/leaderboard_llama3_layer_4t.json","present":true,"optional":false,"bytes":1013},{"file":"results/leaderboard_v7_paged_kv_4t.json","present":true,"optional":false,"bytes":2067},{"file":"results/leaderboard_v8_fused_layer_4t.json","present":true,"optional":false,"bytes":2687},{"file":"results/leaderboard_v9_moe_4t.json","present":true,"optional":false,"bytes":2087},{"file":"results/leaderboard_v10_speculative_4t.json","present":true,"optional":false,"bytes":3382},{"file":"results/leaderboard_v11_gguf_e2e.json","present":true,"optional":false,"bytes":2040},{"file":"results/leaderboard_v12_scheduler_4t.json","present":true,"optional":false,"bytes":2377},{"file":"results/leaderboard_v13_autotuner.json","present":true,"optional":false,"bytes":30355},{"file":"results/leaderboard_v14_mla_4t.json","present":true,"optional":false,"bytes":2768},{"file":"results/leaderboard_v15_ternary_4t.json","present":true,"optional":false,"bytes":5107},{"file":"results/leaderboard_v16_compiler.json","present":true,"optional":false,"bytes":25384},{"file":"results/leaderboard_server_e2e.json","present":true,"optional":false,"bytes":5148},{"file":"results/silicon_receipt_x86_avx2.json","present":true,"optional":false,"bytes":5764},{"file":"results/leaderboard_v17_mamba2_4t.json","present":true,"optional":true,"bytes":2681},{"file":"results/leaderboard_v18_lora_4t.json","present":true,"optional":true,"bytes":2454}]};
+
+(function init() {
+  // Theme toggle
+  const htmlEl = document.documentElement;
+  const themeBtn = document.getElementById("theme-toggle");
+  const savedTheme = localStorage.getItem("ns_theme") || "dark";
+  htmlEl.setAttribute("data-theme", savedTheme);
+  themeBtn.textContent = savedTheme === "dark" ? "Light Mode" : "Dark Mode";
+  themeBtn.addEventListener("click", () => {
+    const next = htmlEl.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    htmlEl.setAttribute("data-theme", next);
+    localStorage.setItem("ns_theme", next);
+    themeBtn.textContent = next === "dark" ? "Light Mode" : "Dark Mode";
+    renderChart();
+  });
+
+  // Header & Epistemic Banner
+  document.getElementById("release-pill").textContent = DATA.release;
+  const hw = DATA.hardware || {};
+  document.getElementById("hw-specs").innerHTML = [
+    `<span><strong>CPU:</strong> ${esc(hw.cpu_model || "x86_64")} (${hw.cores || 4}-core)</span>`,
+    `<span><strong>ISA:</strong> ${esc((hw.isa_extensions || []).join("+"))}</span>`,
+    `<span><strong>L3:</strong> ${hw.l3_cache_mib || "?"} MiB</span>`,
+    `<span><strong>Baseline:</strong> ${esc(hw.baseline_library || "OpenBLAS")}</span>`,
+  ].join("");
+
+  const vs = DATA.verification_status || {};
+  const rv = DATA.receipt_verification || {};
+  const shortSha = (rv.claimed_sha256 || "").slice(0, 16);
+  document.getElementById("epistemic-badges").innerHTML = [
+    `<span class="badge ${vs.measured_on_silicon ? "badge-ok" : "badge-err"}">measured_on_silicon: ${vs.measured_on_silicon} (${esc(vs.silicon_class || "")})</span>`,
+    `<span class="badge badge-warn">gpu_measured: ${vs.gpu_measured}</span>`,
+    `<span class="badge ${rv.match ? "badge-info" : "badge-err"}" title="${esc(rv.claimed_sha256 || "")}">receipt_sha256: ${esc(shortSha)}… ${rv.match ? "✓" : "MISMATCH"}</span>`,
+  ].join("");
+
+  // KPI Strip
+  const accentMap = { cyan: "var(--cyan)", emerald: "var(--emerald)", violet: "var(--violet)", amber: "var(--amber)" };
+  document.getElementById("kpi-grid").innerHTML = DATA.kpis.map(k => `
+    <div class="kpi-card" style="--accent:${accentMap[k.accent] || "var(--cyan)"}">
+      <div class="kpi-label">${esc(k.label)}</div>
+      <div class="kpi-val">${esc(k.value)}</div>
+      <div class="kpi-sub">${esc(k.sub)}</div>
+    </div>
+  `).join("");
+
+  // Optional v17-v18 category tab
+  if (DATA.has_v17_v18) {
+    const catTabs = document.getElementById("cat-tabs");
+    const btn = document.createElement("button");
+    btn.className = "tab";
+    btn.dataset.cat = "v17-v18";
+    btn.type = "button";
+    btn.textContent = "v17–v18 Mamba2/LoRA";
+    catTabs.appendChild(btn);
+  }
+
+  // Interactive Chart State
+  let activeChart = "decode";
+  let decodeMetric = "gflops";
+
+  document.querySelectorAll("#chart-tabs .tab").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#chart-tabs .tab").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      activeChart = btn.dataset.chart;
+      document.getElementById("decode-metric-toggle").style.display = activeChart === "decode" ? "flex" : "none";
+      renderChart();
+    });
+  });
+
+  document.querySelectorAll("#decode-metric-toggle .tab").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#decode-metric-toggle .tab").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      decodeMetric = btn.dataset.metric;
+      renderChart();
+    });
+  });
+
+  const tooltip = document.getElementById("chart-tooltip");
+  function showTip(ev, html) {
+    tooltip.innerHTML = html;
+    tooltip.style.display = "block";
+    const pad = 14;
+    let x = ev.clientX + pad;
+    let y = ev.clientY + pad;
+    if (x + 250 > window.innerWidth) x = ev.clientX - 250;
+    if (y + 150 > window.innerHeight) y = ev.clientY - 150;
+    tooltip.style.left = x + "px";
+    tooltip.style.top = y + "px";
+  }
+  function hideTip() { tooltip.style.display = "none"; }
+
+  function renderChart() {
+    const cfg = DATA.charts[activeChart];
+    document.getElementById("chart-title").textContent = cfg.title;
+    document.getElementById("chart-subtitle").textContent = cfg.subtitle;
+
+    const legendEl = document.getElementById("chart-legend");
+    legendEl.innerHTML = cfg.series.map(s =>
+      `<span class="legend-item"><span class="legend-dot" style="background:${s.color}"></span>${esc(s.label)}</span>`
+    ).join("");
+
+    const svg = document.getElementById("roofline-svg");
+    const W = 1120, H = 370;
+    const pad = { top: 28, right: 32, bottom: 58, left: 72 };
+    const plotW = W - pad.left - pad.right;
+    const plotH = H - pad.top - pad.bottom;
+
+    const cats = cfg.categories;
+    const series = cfg.series;
+    const isLight = htmlEl.getAttribute("data-theme") === "light";
+    const gridColor = isLight ? "#e2e8f0" : "#1f2b3f";
+    const axisColor = isLight ? "#64748b" : "#94a3b8";
+    const textColor = isLight ? "#0f172a" : "#e6edf7";
+
+    function getVal(pt) {
+      if (!pt) return 0;
+      if (activeChart === "decode") return decodeMetric === "speedup" ? (pt.speedup || 0) : (pt.gflops || 0);
+      if (activeChart === "prefill") return pt.gflops || 0;
+      if (activeChart === "attn") return pt.ms || 0;
+      return pt.speedup || 0;
+    }
+
+    let maxVal = 0;
+    series.forEach(s => s.points.forEach(pt => { const v = getVal(pt); if (v > maxVal) maxVal = v; }));
+    if (activeChart === "prefill" && cfg.peak_ref_gflops && cfg.peak_ref_gflops > maxVal) {
+      maxVal = cfg.peak_ref_gflops * 1.06;
+    } else {
+      maxVal = maxVal > 0 ? maxVal * 1.12 : 1;
+    }
+
+    const yUnit = activeChart === "attn" ? "ms" : ((activeChart === "e2e" || (activeChart === "decode" && decodeMetric === "speedup")) ? "x" : "GF/s");
+    const ticks = 5;
+    let parts = [];
+
+    // Grid & Y-axis
+    for (let i = 0; i <= ticks; i++) {
+      const frac = i / ticks;
+      const y = pad.top + plotH * (1 - frac);
+      const val = maxVal * frac;
+      parts.push(`<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${gridColor}" stroke-width="1"/>`);
+      const label = val >= 100 ? val.toFixed(0) : (val >= 10 ? val.toFixed(1) : val.toFixed(2));
+      parts.push(`<text x="${pad.left - 10}" y="${(y + 4).toFixed(1)}" fill="${axisColor}" font-size="11" font-family="var(--font-mono)" text-anchor="end">${label} ${yUnit}</text>`);
+    }
+
+    // Reference Peak Line for Prefill
+    if (activeChart === "prefill" && cfg.peak_ref_gflops) {
+      const py = pad.top + plotH * (1 - cfg.peak_ref_gflops / maxVal);
+      parts.push(`<line x1="${pad.left}" y1="${py.toFixed(1)}" x2="${W - pad.right}" y2="${py.toFixed(1)}" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="6,5"/>`);
+      parts.push(`<text x="${W - pad.right - 4}" y="${(py - 6).toFixed(1)}" fill="#f59e0b" font-size="11" font-weight="600" font-family="var(--font-mono)" text-anchor="end">${esc(cfg.peak_ref_label)}</text>`);
+    }
+
+    // Grouped Bars
+    const groupW = plotW / cats.length;
+    const barGap = 4;
+    const innerPad = Math.min(26, groupW * 0.16);
+    const availW = groupW - innerPad * 2;
+    const barW = Math.max(10, Math.min(54, (availW - barGap * (series.length - 1)) / series.length));
+    const totalBarsW = series.length * barW + (series.length - 1) * barGap;
+
+    const barMeta = [];
+    cats.forEach((cat, ci) => {
+      const gx = pad.left + ci * groupW;
+      const startX = gx + (groupW - totalBarsW) / 2;
+
+      // X-axis label (support multi-line via \n)
+      const lines = String(cat).split("\n");
+      lines.forEach((ln, li) => {
+        parts.push(`<text x="${(gx + groupW / 2).toFixed(1)}" y="${(H - pad.bottom + 18 + li * 14).toFixed(1)}" fill="${axisColor}" font-size="11" font-family="var(--font-mono)" text-anchor="middle">${esc(ln)}</text>`);
+      });
+
+      series.forEach((s, si) => {
+        const pt = s.points[ci];
+        if (!pt) return;
+        const val = getVal(pt);
+        const h = Math.max(2, (val / maxVal) * plotH);
+        const x = startX + si * (barW + barGap);
+        const y = pad.top + plotH - h;
+        const idx = barMeta.length;
+        barMeta.push({ pt, series: s, val, yUnit });
+        parts.push(
+          `<rect class="bar-rect" data-idx="${idx}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="${s.color}" opacity="0.92" style="cursor:pointer;transition:opacity 0.12s"/>`
+        );
+        if (series.length <= 2 || barW >= 24) {
+          const valStr = val >= 100 ? val.toFixed(0) : (val >= 10 ? val.toFixed(1) : val.toFixed(2));
+          parts.push(`<text x="${(x + barW / 2).toFixed(1)}" y="${(y - 5).toFixed(1)}" fill="${textColor}" font-size="10" font-family="var(--font-mono)" text-anchor="middle">${valStr}</text>`);
+        }
+      });
+    });
+
+    svg.innerHTML = parts.join("");
+    svg.querySelectorAll(".bar-rect").forEach(rect => {
+      rect.addEventListener("mousemove", ev => {
+        const m = barMeta[Number(rect.dataset.idx)];
+        const p = m.pt;
+        const rows = [];
+        if (p.ms != null) rows.push(`<div class="tooltip-row"><span>Latency:</span><span>${fmt(p.ms, 3)} ms</span></div>`);
+        if (p.gflops != null) rows.push(`<div class="tooltip-row"><span>${esc(p.throughput_unit || "Throughput")}:</span><span>${fmt(p.gflops, 2)} ${esc(p.throughput_unit || "GF/s")}</span></div>`);
+        if (p.speedup != null) rows.push(`<div class="tooltip-row"><span>Speedup:</span><span>${fmt(p.speedup, 2)}x</span></div>`);
+        if (p.nrmse != null) rows.push(`<div class="tooltip-row"><span>NRMSE:</span><span>${fmt(p.nrmse, 4)}</span></div>`);
+        if (p.split) rows.push(`<div class="tooltip-row"><span>Split:</span><span>${esc(p.split)}</span></div>`);
+        if (p.extra) rows.push(`<div style="margin-top:5px;color:var(--text-muted);font-size:0.72rem;">${esc(p.extra)}</div>`);
+        showTip(ev, `<div class="tooltip-title">${esc(p.label || m.series.label)} — ${esc(p.shape)}</div>${rows.join("")}`);
+        rect.setAttribute("opacity", "1");
+      });
+      rect.addEventListener("mouseleave", () => {
+        hideTip();
+        rect.setAttribute("opacity", "0.92");
+      });
+    });
+  }
+  renderChart();
+
+  // Filterable Leaderboard Table
+  let activeCat = "all";
+  let sortCol = "milestone";
+  let sortAsc = true;
+
+  const searchInput = document.getElementById("table-search");
+  const splitSelect = document.getElementById("split-filter");
+  const tbody = document.getElementById("lb-tbody");
+  const rowCountLabel = document.getElementById("row-count-label");
+
+  document.getElementById("cat-tabs").addEventListener("click", ev => {
+    const btn = ev.target.closest(".tab");
+    if (!btn) return;
+    document.querySelectorAll("#cat-tabs .tab").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    activeCat = btn.dataset.cat;
+    renderTable();
+  });
+  searchInput.addEventListener("input", renderTable);
+  splitSelect.addEventListener("change", renderTable);
+
+  document.querySelectorAll("th[data-sort]").forEach(th => {
+    th.addEventListener("click", () => {
+      const col = th.dataset.sort;
+      if (sortCol === col) sortAsc = !sortAsc;
+      else { sortCol = col; sortAsc = true; }
+      renderTable();
+    });
+  });
+
+  function renderTable() {
+    const q = searchInput.value.trim().toLowerCase();
+    const spFilter = splitSelect.value;
+    let filtered = DATA.rows.filter(r => {
+      if (activeCat !== "all" && r.category !== activeCat) return false;
+      if (spFilter !== "all" && r.split !== spFilter) return false;
+      if (q) {
+        const hay = `${r.milestone} ${r.impl} ${r.shape} ${r.split} ${r.notes}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    filtered.sort((a, b) => {
+      let va = a[sortCol], vb = b[sortCol];
+      if (va == null && vb == null) return 0;
+      if (va == null) return 1;
+      if (vb == null) return -1;
+      if (typeof va === "number" && typeof vb === "number") return sortAsc ? va - vb : vb - va;
+      return sortAsc ? String(va).localeCompare(String(vb), undefined, { numeric: true }) : String(vb).localeCompare(String(va), undefined, { numeric: true });
+    });
+
+    rowCountLabel.textContent = `Showing ${filtered.length} of ${DATA.rows.length} verified kernel measurements`;
+    tbody.innerHTML = filtered.map(r => `
+      <tr>
+        <td><span class="ms-chip">${esc(r.milestone)}</span></td>
+        <td class="mono">${esc(r.impl)}</td>
+        <td class="mono">${esc(r.shape)}</td>
+        <td>${esc(r.split)}</td>
+        <td class="mono">${r.ms != null ? fmt(r.ms, 3) : "—"}</td>
+        <td class="mono">${r.throughput != null ? fmt(r.throughput, 2) + " " + esc(r.throughput_unit) : "—"}</td>
+        <td class="mono">${r.speedup != null ? fmt(r.speedup, 2) + "x" : "—"}</td>
+        <td class="mono">${r.err != null ? fmt(r.err, 4) + (r.err_kind ? " (" + esc(r.err_kind) + ")" : "") : "—"}</td>
+        <td><span class="pass-chip">${r.passed ? "PASS" : "FAIL"}</span></td>
+        <td class="notes-cell">${esc(r.notes)}</td>
+      </tr>
+    `).join("");
+  }
+  renderTable();
+
+  // Cryptographic Audit Drawer
+  const shaEntries = Object.entries(DATA.pinned_artifacts_sha256 || {});
+  document.getElementById("drawer-summary-badge").textContent =
+    `${shaEntries.length} pinned artifacts · receipt ${rv.match ? "VERIFIED ✓" : "MISMATCH"}`;
+
+  document.getElementById("status-grid").innerHTML = Object.entries(vs).map(([k, v]) => `
+    <div class="status-item">
+      <span>${esc(k)}</span>
+      <strong style="color:${v === true ? "var(--emerald)" : (v === false ? "var(--amber)" : "var(--cyan)")}">${esc(String(v))}</strong>
+    </div>
+  `).join("");
+
+  document.getElementById("sha-tbody").innerHTML = shaEntries.map(([p, h]) => `
+    <tr>
+      <td class="mono">${esc(p)}</td>
+      <td class="mono" style="font-size:0.74rem;color:var(--text-muted);">${esc(h)}</td>
+      <td><button class="copy-btn" data-copy="${esc(h)}" type="button">Copy</button></td>
+    </tr>
+  `).join("");
+
+  document.getElementById("inv-tbody").innerHTML = DATA.inventory.map(item => `
+    <tr>
+      <td class="mono">${esc(item.file)}</td>
+      <td>${item.present ? '<span class="pass-chip">INGESTED</span>' : (item.optional ? '<span class="ms-chip">OPTIONAL (NOT PRESENT)</span>' : '<span class="badge badge-err">MISSING</span>')}</td>
+      <td class="mono">${item.present ? (item.bytes / 1024).toFixed(1) + " KB" : "—"}</td>
+    </tr>
+  `).join("");
+
+  document.getElementById("copy-cli-btn").addEventListener("click", () => {
+    const txt = document.getElementById("repro-cli").textContent;
+    if (navigator.clipboard) navigator.clipboard.writeText(txt);
+    const b = document.getElementById("copy-cli-btn");
+    b.textContent = "Copied!";
+    setTimeout(() => { b.textContent = "Copy CLI Commands"; }, 1400);
+  });
+
+  document.getElementById("sha-tbody").addEventListener("click", ev => {
+    const btn = ev.target.closest(".copy-btn");
+    if (!btn) return;
+    if (navigator.clipboard) navigator.clipboard.writeText(btn.dataset.copy);
+    btn.textContent = "Copied";
+    setTimeout(() => { btn.textContent = "Copy"; }, 1200);
+  });
+
+  document.getElementById("footer-meta").textContent =
+    `Generated deterministically by scripts/build_dashboard.py from results/*.json · ${DATA.schema} · Built ${DATA.generated_at_utc}`;
+
+  function fmt(val, d) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return "—";
+    if (n === 0) return "0";
+    if (Math.abs(n) < 1e-3) return n.toExponential(2);
+    return n.toFixed(d);
+  }
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+})();
+</script>
+</body>
+</html>
