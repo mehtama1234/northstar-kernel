@@ -4,4 +4,9 @@ scripts/bench_v4
 scripts/bench_v5
 scripts/bench_attn
 scripts/bench_llama3_layer
+scripts/bench_v7_paged_kv
+scripts/bench_v8_fused_layer
+lib/*.so
 *.o
+__pycache__/
+*.pyc

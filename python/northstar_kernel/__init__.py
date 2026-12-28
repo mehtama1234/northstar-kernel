@@ -1,0 +1,495 @@
+"""NorthStar-Kernel v2.0 — Zero-dependency Python ctypes SDK.
+
+Exposes verified AVX2 + FMA + OpenMP C++ kernels from libnorthstar_kernel.so
+without requiring NumPy or any third-party packages. Works zero-copy with
+`array('f')` and `ctypes` buffers, and seamlessly accepts plain Python lists.
+"""
+
+from __future__ import annotations
+
+from array import array
+import ctypes
+import os
+from pathlib import Path
+from typing import Iterable, Optional, Union
+
+Q8_BLOCK_SIZE = 32
+Q8_BLOCK_BYTES = 36  # 4B float32 scale + 32B int8 qs
+Q4_BLOCK_SIZE = 32
+Q4_BLOCK_BYTES = 20  # 4B float32 scale + 16B packed 4-bit nibbles
+
+FloatBuffer = Union[array, ctypes.Array, ctypes.POINTER(ctypes.c_float), list, tuple]
+RawBuffer = Union["Q8Weights", "Q4Weights", bytearray, bytes, ctypes.Array, ctypes.c_void_p]
+
+_FLOAT_PTR = ctypes.POINTER(ctypes.c_float)
+
+
+def _find_library() -> Path:
+    env_path = os.environ.get("NORTHSTAR_KERNEL_LIB")
+    if env_path:
+        p = Path(env_path)
+        if p.is_file():
+            return p
+        raise FileNotFoundError(f"NORTHSTAR_KERNEL_LIB points to missing file: {p}")
+
+    here = Path(__file__).resolve()
+    candidates = [
+        here.parents[2] / "lib" / "libnorthstar_kernel.so",
+        here.parent / "libnorthstar_kernel.so",
+    ]
+    for cand in candidates:
+        if cand.is_file():
+            return cand
+    searched = ", ".join(str(c) for c in candidates)
+    raise FileNotFoundError(f"Could not locate libnorthstar_kernel.so (searched: {searched})")
+
+
+def _load_library() -> tuple[Path, ctypes.CDLL]:
+    path = _find_library()
+    cdll = ctypes.CDLL(str(path))
+
+    cdll.ns_version.argtypes = []
+    cdll.ns_version.restype = ctypes.c_char_p
+
+    cdll.ns_num_threads.argtypes = []
+    cdll.ns_num_threads.restype = ctypes.c_int
+
+    cdll.ns_quantize_q8_0.argtypes = [
+        ctypes.c_int,
+        ctypes.c_int,
+        _FLOAT_PTR,
+        ctypes.c_void_p,
+    ]
+    cdll.ns_quantize_q8_0.restype = None
+
+    cdll.ns_quantize_q4_0.argtypes = [
+        ctypes.c_int,
+        ctypes.c_int,
+        _FLOAT_PTR,
+        ctypes.c_void_p,
+    ]
+    cdll.ns_quantize_q4_0.restype = None
+
+    cdll.ns_q8_matmul_exact.argtypes = [
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        _FLOAT_PTR,
+        ctypes.c_void_p,
+        _FLOAT_PTR,
+    ]
+    cdll.ns_q8_matmul_exact.restype = None
+
+    cdll.ns_q8_matmul_fast.argtypes = [
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        _FLOAT_PTR,
+        ctypes.c_void_p,
+        _FLOAT_PTR,
+    ]
+    cdll.ns_q8_matmul_fast.restype = None
+
+    cdll.ns_q4_matmul_fast.argtypes = [
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        _FLOAT_PTR,
+        ctypes.c_void_p,
+        _FLOAT_PTR,
+    ]
+    cdll.ns_q4_matmul_fast.restype = None
+
+    cdll.ns_rmsnorm_swiglu.argtypes = [
+        ctypes.c_int,
+        ctypes.c_int,
+        _FLOAT_PTR,
+        _FLOAT_PTR,
+        _FLOAT_PTR,
+        _FLOAT_PTR,
+        _FLOAT_PTR,
+        ctypes.c_float,
+    ]
+    cdll.ns_rmsnorm_swiglu.restype = None
+
+    cdll.ns_rope_inplace.argtypes = [
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        _FLOAT_PTR,
+        ctypes.c_float,
+    ]
+    cdll.ns_rope_inplace.restype = None
+
+    cdll.ns_flash_gqa_attn.argtypes = [
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        _FLOAT_PTR,
+        _FLOAT_PTR,
+        _FLOAT_PTR,
+        _FLOAT_PTR,
+        ctypes.c_int,
+    ]
+    cdll.ns_flash_gqa_attn.restype = None
+
+    return path, cdll
+
+
+_LIB_PATH, lib = _load_library()
+
+
+def lib_path() -> str:
+    """Return the absolute path to the loaded libnorthstar_kernel.so."""
+    return str(_LIB_PATH)
+
+
+def version() -> str:
+    """Return the NorthStar-Kernel C library version string."""
+    return lib.ns_version().decode("utf-8")
+
+
+def num_threads() -> int:
+    """Return the active OpenMP max thread count."""
+    return int(lib.ns_num_threads())
+
+
+class Q8Weights:
+    """Packed Q8_0 weight matrix [N, K] backed by a contiguous ctypes buffer."""
+
+    __slots__ = ("N", "K", "buffer")
+
+    def __init__(self, N: int, K: int, buffer: ctypes.Array):
+        self.N = N
+        self.K = K
+        self.buffer = buffer
+
+    @property
+    def nbytes(self) -> int:
+        return len(self.buffer)
+
+    @property
+    def ptr(self) -> ctypes.c_void_p:
+        return ctypes.cast(self.buffer, ctypes.c_void_p)
+
+    def as_bytes(self) -> bytes:
+        return bytes(self.buffer)
+
+
+class Q4Weights:
+    """Packed Q4_0 weight matrix [N, K] backed by a contiguous ctypes buffer."""
+
+    __slots__ = ("N", "K", "buffer")
+
+    def __init__(self, N: int, K: int, buffer: ctypes.Array):
+        self.N = N
+        self.K = K
+        self.buffer = buffer
+
+    @property
+    def nbytes(self) -> int:
+        return len(self.buffer)
+
+    @property
+    def ptr(self) -> ctypes.c_void_p:
+        return ctypes.cast(self.buffer, ctypes.c_void_p)
+
+    def as_bytes(self) -> bytes:
+        return bytes(self.buffer)
+
+
+def _as_f32_ptr(
+    buf: FloatBuffer,
+    expected_len: Optional[int] = None,
+    name: str = "buffer",
+    writable: bool = False,
+) -> tuple[ctypes.POINTER(ctypes.c_float), object]:
+    """Return (float* pointer, keepalive_owner) with zero-copy for array('f') and ctypes arrays."""
+    if isinstance(buf, array):
+        if buf.typecode != "f":
+            raise TypeError(f"{name} must have array typecode 'f', got '{buf.typecode}'")
+        if expected_len is not None and len(buf) != expected_len:
+            raise ValueError(f"{name} length {len(buf)} != expected {expected_len}")
+        addr, _ = buf.buffer_info()
+        return ctypes.cast(addr, _FLOAT_PTR), buf
+
+    if isinstance(buf, ctypes.Array):
+        if buf._type_ is not ctypes.c_float:
+            raise TypeError(f"{name} ctypes.Array must hold c_float, got {buf._type_}")
+        if expected_len is not None and len(buf) != expected_len:
+            raise ValueError(f"{name} length {len(buf)} != expected {expected_len}")
+        return ctypes.cast(buf, _FLOAT_PTR), buf
+
+    if isinstance(buf, _FLOAT_PTR):
+        return buf, buf
+
+    if writable:
+        raise TypeError(f"Writable {name} must be array('f'), c_float ctypes.Array, or POINTER(c_float)")
+
+    arr = array("f", buf)
+    if expected_len is not None and len(arr) != expected_len:
+        raise ValueError(f"{name} length {len(arr)} != expected {expected_len}")
+    addr, _ = arr.buffer_info()
+    return ctypes.cast(addr, _FLOAT_PTR), arr
+
+
+def _as_void_ptr(
+    buf: RawBuffer,
+    expected_bytes: Optional[int] = None,
+    name: str = "weights",
+    writable: bool = False,
+) -> tuple[ctypes.c_void_p, object]:
+    """Return (void* pointer, keepalive_owner) for quantized weight buffers."""
+    if isinstance(buf, (Q8Weights, Q4Weights)):
+        if expected_bytes is not None and buf.nbytes != expected_bytes:
+            raise ValueError(f"{name} size {buf.nbytes}B != expected {expected_bytes}B")
+        return buf.ptr, buf.buffer
+
+    if isinstance(buf, ctypes.Array):
+        nbytes = ctypes.sizeof(buf)
+        if expected_bytes is not None and nbytes != expected_bytes:
+            raise ValueError(f"{name} size {nbytes}B != expected {expected_bytes}B")
+        return ctypes.cast(buf, ctypes.c_void_p), buf
+
+    if isinstance(buf, bytearray):
+        if expected_bytes is not None and len(buf) != expected_bytes:
+            raise ValueError(f"{name} size {len(buf)}B != expected {expected_bytes}B")
+        cbuf = (ctypes.c_char * len(buf)).from_buffer(buf)
+        return ctypes.cast(cbuf, ctypes.c_void_p), cbuf
+
+    if isinstance(buf, bytes):
+        if writable:
+            raise TypeError(f"Writable {name} cannot be immutable bytes")
+        if expected_bytes is not None and len(buf) != expected_bytes:
+            raise ValueError(f"{name} size {len(buf)}B != expected {expected_bytes}B")
+        return ctypes.cast(ctypes.c_char_p(buf), ctypes.c_void_p), buf
+
+    if isinstance(buf, ctypes.c_void_p):
+        return buf, buf
+
+    raise TypeError(f"Unsupported {name} buffer type: {type(buf).__name__}")
+
+
+def _alloc_f32(n: int) -> array:
+    return array("f", [0.0]) * n
+
+
+def quantize_q8_0(
+    N: int,
+    K: int,
+    W_fp32: FloatBuffer,
+    out: Optional[RawBuffer] = None,
+) -> Union[Q8Weights, RawBuffer]:
+    """Quantize FP32 weight matrix [N, K] into packed Q8_0 blocks (36 bytes / 32 weights)."""
+    if N <= 0 or K <= 0 or (K % Q8_BLOCK_SIZE) != 0:
+        raise ValueError(f"Invalid Q8_0 dimensions: N={N}, K={K} (K must be a positive multiple of {Q8_BLOCK_SIZE})")
+    nbytes = N * (K // Q8_BLOCK_SIZE) * Q8_BLOCK_BYTES
+    w_ptr, _w_keep = _as_f32_ptr(W_fp32, expected_len=N * K, name="W_fp32")
+    if out is None:
+        buf = (ctypes.c_char * nbytes)()
+        lib.ns_quantize_q8_0(N, K, w_ptr, ctypes.cast(buf, ctypes.c_void_p))
+        return Q8Weights(N, K, buf)
+    out_ptr, _o_keep = _as_void_ptr(out, expected_bytes=nbytes, name="out", writable=True)
+    lib.ns_quantize_q8_0(N, K, w_ptr, out_ptr)
+    return out
+
+
+def quantize_q4_0(
+    N: int,
+    K: int,
+    W_fp32: FloatBuffer,
+    out: Optional[RawBuffer] = None,
+) -> Union[Q4Weights, RawBuffer]:
+    """Quantize FP32 weight matrix [N, K] into packed Q4_0 blocks (20 bytes / 32 weights)."""
+    if N <= 0 or K <= 0 or (K % Q4_BLOCK_SIZE) != 0:
+        raise ValueError(f"Invalid Q4_0 dimensions: N={N}, K={K} (K must be a positive multiple of {Q4_BLOCK_SIZE})")
+    nbytes = N * (K // Q4_BLOCK_SIZE) * Q4_BLOCK_BYTES
+    w_ptr, _w_keep = _as_f32_ptr(W_fp32, expected_len=N * K, name="W_fp32")
+    if out is None:
+        buf = (ctypes.c_char * nbytes)()
+        lib.ns_quantize_q4_0(N, K, w_ptr, ctypes.cast(buf, ctypes.c_void_p))
+        return Q4Weights(N, K, buf)
+    out_ptr, _o_keep = _as_void_ptr(out, expected_bytes=nbytes, name="out", writable=True)
+    lib.ns_quantize_q4_0(N, K, w_ptr, out_ptr)
+    return out
+
+
+def q8_matmul_exact(
+    M: int,
+    N: int,
+    K: int,
+    X: FloatBuffer,
+    W_q8: RawBuffer,
+    out: Optional[FloatBuffer] = None,
+) -> FloatBuffer:
+    """Compute Y[M, N] = X[M, K] @ dequant(W_q8[N, K])^T using v3 exact FP32-activation AVX2+OpenMP."""
+    if M <= 0 or N <= 0 or K <= 0 or (K % Q8_BLOCK_SIZE) != 0:
+        raise ValueError(f"Invalid dimensions: M={M}, N={N}, K={K}")
+    nbytes = N * (K // Q8_BLOCK_SIZE) * Q8_BLOCK_BYTES
+    x_ptr, _x_keep = _as_f32_ptr(X, expected_len=M * K, name="X")
+    w_ptr, _w_keep = _as_void_ptr(W_q8, expected_bytes=nbytes, name="W_q8")
+    y_buf = _alloc_f32(M * N) if out is None else out
+    y_ptr, _y_keep = _as_f32_ptr(y_buf, expected_len=M * N, name="out", writable=True)
+    lib.ns_q8_matmul_exact(M, N, K, x_ptr, w_ptr, y_ptr)
+    return y_buf
+
+
+def q8_matmul_fast(
+    M: int,
+    N: int,
+    K: int,
+    X: FloatBuffer,
+    W_q8: RawBuffer,
+    out: Optional[FloatBuffer] = None,
+) -> FloatBuffer:
+    """Compute Y[M, N] = X[M, K] @ dequant(W_q8[N, K])^T using v5 L2-tiled int8 dot-product kernel."""
+    if M <= 0 or N <= 0 or K <= 0 or (K % Q8_BLOCK_SIZE) != 0:
+        raise ValueError(f"Invalid dimensions: M={M}, N={N}, K={K}")
+    nbytes = N * (K // Q8_BLOCK_SIZE) * Q8_BLOCK_BYTES
+    x_ptr, _x_keep = _as_f32_ptr(X, expected_len=M * K, name="X")
+    w_ptr, _w_keep = _as_void_ptr(W_q8, expected_bytes=nbytes, name="W_q8")
+    y_buf = _alloc_f32(M * N) if out is None else out
+    y_ptr, _y_keep = _as_f32_ptr(y_buf, expected_len=M * N, name="out", writable=True)
+    lib.ns_q8_matmul_fast(M, N, K, x_ptr, w_ptr, y_ptr)
+    return y_buf
+
+
+def q4_matmul_fast(
+    M: int,
+    N: int,
+    K: int,
+    X: FloatBuffer,
+    W_q4: RawBuffer,
+    out: Optional[FloatBuffer] = None,
+) -> FloatBuffer:
+    """Compute Y[M, N] = X[M, K] @ dequant(W_q4[N, K])^T using v5 direct 4-bit nibble AVX2 dot-product."""
+    if M <= 0 or N <= 0 or K <= 0 or (K % Q4_BLOCK_SIZE) != 0:
+        raise ValueError(f"Invalid dimensions: M={M}, N={N}, K={K}")
+    nbytes = N * (K // Q4_BLOCK_SIZE) * Q4_BLOCK_BYTES
+    x_ptr, _x_keep = _as_f32_ptr(X, expected_len=M * K, name="X")
+    w_ptr, _w_keep = _as_void_ptr(W_q4, expected_bytes=nbytes, name="W_q4")
+    y_buf = _alloc_f32(M * N) if out is None else out
+    y_ptr, _y_keep = _as_f32_ptr(y_buf, expected_len=M * N, name="out", writable=True)
+    lib.ns_q4_matmul_fast(M, N, K, x_ptr, w_ptr, y_ptr)
+    return y_buf
+
+
+def rmsnorm_swiglu(
+    M: int,
+    D: int,
+    X: FloatBuffer,
+    W: FloatBuffer,
+    Gate: FloatBuffer,
+    Up: FloatBuffer,
+    out: Optional[FloatBuffer] = None,
+    eps: float = 1e-5,
+) -> FloatBuffer:
+    """Compute fused Out[M, D] = silu(RMSNorm(X, W, eps) * Gate) * Up using v3 AVX2+OpenMP."""
+    if M <= 0 or D <= 0:
+        raise ValueError(f"Invalid dimensions: M={M}, D={D}")
+    x_ptr, _x_keep = _as_f32_ptr(X, expected_len=M * D, name="X")
+    w_ptr, _w_keep = _as_f32_ptr(W, expected_len=D, name="W")
+    g_ptr, _g_keep = _as_f32_ptr(Gate, expected_len=M * D, name="Gate")
+    u_ptr, _u_keep = _as_f32_ptr(Up, expected_len=M * D, name="Up")
+    o_buf = _alloc_f32(M * D) if out is None else out
+    o_ptr, _o_keep = _as_f32_ptr(o_buf, expected_len=M * D, name="out", writable=True)
+    lib.ns_rmsnorm_swiglu(M, D, x_ptr, w_ptr, g_ptr, u_ptr, o_ptr, float(eps))
+    return o_buf
+
+
+def rope_inplace(
+    seq_len: int,
+    num_heads: int,
+    head_dim: int,
+    pos_offset: int,
+    X: FloatBuffer,
+    theta: float = 500000.0,
+) -> FloatBuffer:
+    """Apply Llama-3 style half-rotated RoPE in-place to X[num_heads, seq_len, head_dim]."""
+    if seq_len <= 0 or num_heads <= 0 or head_dim <= 0 or (head_dim % 2) != 0:
+        raise ValueError(
+            f"Invalid RoPE dimensions: seq_len={seq_len}, num_heads={num_heads}, head_dim={head_dim}"
+        )
+    expected = num_heads * seq_len * head_dim
+    if isinstance(X, list):
+        if len(X) != expected:
+            raise ValueError(f"X length {len(X)} != expected {expected}")
+        arr = array("f", X)
+        x_ptr, _ = _as_f32_ptr(arr, expected_len=expected, name="X", writable=True)
+        lib.ns_rope_inplace(seq_len, num_heads, head_dim, pos_offset, x_ptr, float(theta))
+        X[:] = arr
+        return X
+
+    x_ptr, _x_keep = _as_f32_ptr(X, expected_len=expected, name="X", writable=True)
+    lib.ns_rope_inplace(seq_len, num_heads, head_dim, pos_offset, x_ptr, float(theta))
+    return X
+
+
+def flash_gqa_attn(
+    seq_q: int,
+    seq_kv: int,
+    num_heads: int,
+    num_kv_heads: int,
+    head_dim: int,
+    Q: FloatBuffer,
+    K: FloatBuffer,
+    V: FloatBuffer,
+    out: Optional[FloatBuffer] = None,
+    causal: bool = True,
+) -> FloatBuffer:
+    """Compute single-pass online-softmax Flash GQA attention (HND layout)."""
+    if (
+        seq_q <= 0
+        or seq_kv <= 0
+        or num_heads <= 0
+        or num_kv_heads <= 0
+        or head_dim <= 0
+        or (num_heads % num_kv_heads) != 0
+    ):
+        raise ValueError(
+            f"Invalid GQA dimensions: seq_q={seq_q}, seq_kv={seq_kv}, "
+            f"num_heads={num_heads}, num_kv_heads={num_kv_heads}, head_dim={head_dim}"
+        )
+    q_ptr, _q_keep = _as_f32_ptr(Q, expected_len=num_heads * seq_q * head_dim, name="Q")
+    k_ptr, _k_keep = _as_f32_ptr(K, expected_len=num_kv_heads * seq_kv * head_dim, name="K")
+    v_ptr, _v_keep = _as_f32_ptr(V, expected_len=num_kv_heads * seq_kv * head_dim, name="V")
+    o_buf = _alloc_f32(num_heads * seq_q * head_dim) if out is None else out
+    o_ptr, _o_keep = _as_f32_ptr(o_buf, expected_len=num_heads * seq_q * head_dim, name="out", writable=True)
+    lib.ns_flash_gqa_attn(
+        seq_q,
+        seq_kv,
+        num_heads,
+        num_kv_heads,
+        head_dim,
+        q_ptr,
+        k_ptr,
+        v_ptr,
+        o_ptr,
+        1 if causal else 0,
+    )
+    return o_buf
+
+
+__all__ = [
+    "Q8_BLOCK_SIZE",
+    "Q8_BLOCK_BYTES",
+    "Q4_BLOCK_SIZE",
+    "Q4_BLOCK_BYTES",
+    "Q8Weights",
+    "Q4Weights",
+    "lib",
+    "lib_path",
+    "version",
+    "num_threads",
+    "quantize_q8_0",
+    "quantize_q4_0",
+    "q8_matmul_exact",
+    "q8_matmul_fast",
+    "q4_matmul_fast",
+    "rmsnorm_swiglu",
+    "rope_inplace",
+    "flash_gqa_attn",
+]

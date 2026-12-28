@@ -1,0 +1,13 @@
+{
+  "track": "Track 1 — Paged Q8_0 KV-Cache FlashAttention (v7_paged_q8_kv_attn)",
+  "model_config": {"name": "Llama-3-3B GQA Decode", "seq_q": 1, "num_heads": 24, "num_kv_heads": 8, "head_dim": 128, "page_size": 16, "q8_block_size": 32, "bytes_per_kv_vec_fp32": 512, "bytes_per_kv_vec_q8": 144},
+  "threads": 4,
+  "nrmse_tolerance": 2.0e-02,
+  "all_passed": true,
+  "results": [
+    {"shape":"decode_q1_kv1024","seq_q":1,"kv_len":1024,"num_heads":24,"num_kv_heads":8,"head_dim":128,"page_size":16,"num_pages":64,"threads":4,"v6_fp32_ms":0.3223,"v7_paged_q8_ms":0.1922,"speedup_vs_v6":1.68,"v6_gflops":39.04,"v7_gflops":65.47,"kv_ram_fp32_mb":8.000,"kv_ram_q8_mb":2.250,"kv_ram_reduction":3.56,"v6_nrmse":5.655e-07,"v7_nrmse":4.141e-03,"v7_max_abs_err":2.788e-04,"v7_nan_or_inf":0,"passed":true},
+    {"shape":"decode_q1_kv4096","seq_q":1,"kv_len":4096,"num_heads":24,"num_kv_heads":8,"head_dim":128,"page_size":16,"num_pages":256,"threads":4,"v6_fp32_ms":1.7058,"v7_paged_q8_ms":0.8369,"speedup_vs_v6":2.04,"v6_gflops":29.51,"v7_gflops":60.14,"kv_ram_fp32_mb":32.000,"kv_ram_q8_mb":9.000,"kv_ram_reduction":3.56,"v6_nrmse":1.182e-06,"v7_nrmse":4.353e-03,"v7_max_abs_err":1.570e-04,"v7_nan_or_inf":0,"passed":true},
+    {"shape":"decode_q1_kv8192","seq_q":1,"kv_len":8192,"num_heads":24,"num_kv_heads":8,"head_dim":128,"page_size":16,"num_pages":512,"threads":4,"v6_fp32_ms":3.9550,"v7_paged_q8_ms":1.7052,"speedup_vs_v6":2.32,"v6_gflops":25.45,"v7_gflops":59.03,"kv_ram_fp32_mb":64.000,"kv_ram_q8_mb":18.000,"kv_ram_reduction":3.56,"v6_nrmse":1.617e-06,"v7_nrmse":4.091e-03,"v7_max_abs_err":9.979e-05,"v7_nan_or_inf":0,"passed":true},
+    {"shape":"decode_q1_kv16384","seq_q":1,"kv_len":16384,"num_heads":24,"num_kv_heads":8,"head_dim":128,"page_size":16,"num_pages":1024,"threads":4,"v6_fp32_ms":6.5259,"v7_paged_q8_ms":2.3053,"speedup_vs_v6":2.83,"v6_gflops":30.85,"v7_gflops":87.33,"kv_ram_fp32_mb":128.000,"kv_ram_q8_mb":36.000,"kv_ram_reduction":3.56,"v6_nrmse":2.321e-06,"v7_nrmse":4.229e-03,"v7_max_abs_err":7.922e-05,"v7_nan_or_inf":0,"passed":true}
+  ]
+}
