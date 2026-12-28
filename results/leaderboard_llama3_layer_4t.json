@@ -1,0 +1,9 @@
+{
+  "model": "Llama-3-3B (1-layer measured, 28-layer projected)",
+  "threads": 4,
+  "scenarios": [
+    {"scenario":"decode_m1_kv1024","M":1,"kv_len":1024,"baseline_fp32_ms":32.285,"northstar_q8_ms":3.963,"northstar_q4_ms":5.160,"speedup_q8_vs_fp32":8.15,"speedup_q4_vs_fp32":6.26,"proj_28L_tok_s_base":1.11,"proj_28L_tok_s_q8":9.01,"proj_28L_tok_s_q4":6.92,"nrmse_q8":1.26e-02,"nrmse_q4":1.18e-02},
+    {"scenario":"prefill_m32_kv32","M":32,"kv_len":32,"baseline_fp32_ms":92.156,"northstar_q8_ms":46.798,"northstar_q4_ms":38.637,"speedup_q8_vs_fp32":1.97,"speedup_q4_vs_fp32":2.39,"proj_28L_tok_s_base":12.40,"proj_28L_tok_s_q8":24.42,"proj_28L_tok_s_q4":29.58,"nrmse_q8":3.91e-02,"nrmse_q4":5.13e-03},
+    {"scenario":"prefill_m64_kv64","M":64,"kv_len":64,"baseline_fp32_ms":119.554,"northstar_q8_ms":88.490,"northstar_q4_ms":77.294,"speedup_q8_vs_fp32":1.35,"speedup_q4_vs_fp32":1.55,"proj_28L_tok_s_base":19.12,"proj_28L_tok_s_q8":25.83,"proj_28L_tok_s_q4":29.57,"nrmse_q8":4.05e-02,"nrmse_q4":7.24e-03}
+  ]
+}

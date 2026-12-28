@@ -1,0 +1,7 @@
+oracle/test_oracle
+oracle/bench_harness
+scripts/bench_v4
+scripts/bench_v5
+scripts/bench_attn
+scripts/bench_llama3_layer
+*.o
