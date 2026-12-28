@@ -1,0 +1,818 @@
+{
+  "benchmark": "NorthStar-Kernel v5.0 Track 3 \u2014 Declarative Transformer IR & Graph Fusion Compiler",
+  "timestamp_utc": "2026-12-28T07:16:10.990763+00:00",
+  "host": {
+    "platform": "Linux-6.18.65-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "python": "3.12.16",
+    "northstar_lib_version": "2.0.0",
+    "openmp_threads": 4
+  },
+  "v13_champion_schedule": {
+    "tag": "bk128_bn32_pf8_ch1",
+    "config": {
+      "BK_TILE": 128,
+      "BN_TILE": 32,
+      "PREFETCH_DIST": 8,
+      "OMP_CHUNK": 1
+    },
+    "train_geomean_gflops": 105.0777,
+    "heldout_geomean_gflops": 108.5749,
+    "heldout_speedup_vs_default": 1.404,
+    "source_path": "/home/antigravity/northstar-kernel/results/leaderboard_v13_autotuner.json"
+  },
+  "headline": {
+    "transformer_nodes_before": 17,
+    "transformer_nodes_after": 10,
+    "transformer_node_reduction_pct": 41.18,
+    "rmsnorm_swiglu_nodes_before": 5,
+    "rmsnorm_swiglu_nodes_after": 1,
+    "rmsnorm_swiglu_max_abs_err": 1.192093e-07,
+    "exact_q8_m1_cosine_sim": 0.99999161,
+    "exact_q8_m16_cosine_sim": 0.9999957,
+    "fast_q4_m1_speedup_vs_ref": 535.39,
+    "fast_q4_m16_speedup_vs_ref": 216.93,
+    "fast_q4_m1_speedup_vs_unfused_c": 1.627,
+    "fast_q4_m16_speedup_vs_unfused_c": 1.63,
+    "all_tests_passed": true,
+    "total_suite_wall_sec": 18.695
+  },
+  "rmsnorm_swiglu_subgraph": {
+    "shape": {
+      "M": 16,
+      "D": 512
+    },
+    "nodes_before": 5,
+    "nodes_after": 1,
+    "dram_before_bytes": 395264,
+    "dram_after_bytes": 133120,
+    "dram_bytes_saved": 262144,
+    "dram_reduction_pct": 66.321,
+    "accuracy": {
+      "max_abs_err": 1.192093e-07,
+      "rmse": 1.020674e-08,
+      "cosine_sim": 1.0,
+      "nan_or_inf_count": 0
+    },
+    "latency_ms": {
+      "unfused_reference_ms": 8.3204,
+      "compiled_fused_ms": 0.0286,
+      "speedup_vs_unfused_reference": 290.76
+    },
+    "verified": true
+  },
+  "transformer_block_benchmarks": [
+    {
+      "shape": {
+        "M": 1,
+        "D": 512,
+        "FFN": 1024,
+        "H": 8,
+        "KVH": 4,
+        "HD": 64
+      },
+      "mode": "exact_q8",
+      "compiler_summary": {
+        "graph_name": "transformer_block",
+        "mode": "exact_q8",
+        "nodes_before": 17,
+        "nodes_after": 10,
+        "node_reduction_count": 7,
+        "node_reduction_pct": 41.18,
+        "schedule": {
+          "tag": "bk128_bn32_pf8_ch1",
+          "config": {
+            "BK_TILE": 128,
+            "BN_TILE": 32,
+            "PREFETCH_DIST": 8,
+            "OMP_CHUNK": 1
+          },
+          "train_geomean_gflops": 105.0777,
+          "heldout_geomean_gflops": 108.5749,
+          "heldout_speedup_vs_default": 1.404,
+          "source_path": "/home/antigravity/northstar-kernel/results/leaderboard_v13_autotuner.json"
+        },
+        "memory_plan": {
+          "mode": "exact_q8",
+          "dram_before": {
+            "activation_read_bytes": 50176,
+            "activation_write_bytes": 39936,
+            "activation_total_bytes": 90112,
+            "weight_read_bytes": 2658304,
+            "total_dram_bytes": 2748416
+          },
+          "dram_after": {
+            "activation_read_bytes": 33792,
+            "activation_write_bytes": 29696,
+            "activation_total_bytes": 63488,
+            "weight_read_bytes": 2658304,
+            "total_dram_bytes": 2721792
+          },
+          "dram_bytes_saved": 26624,
+          "dram_reduction_pct": 0.969,
+          "activation_bytes_saved": 26624,
+          "activation_reduction_pct": 29.545,
+          "naive_workspace_bytes": 29696,
+          "planned_workspace_bytes": 19456,
+          "workspace_slot_count": 8
+        },
+        "passes": [
+          {
+            "pass_name": "dead_code_elimination",
+            "nodes_before": 17,
+            "nodes_after": 16,
+            "metrics": {
+              "removed_count": 1,
+              "removed_nodes": [
+                "dead_aux_silu"
+              ]
+            }
+          },
+          {
+            "pass_name": "horizontal_linear_fusion",
+            "nodes_before": 16,
+            "nodes_after": 13,
+            "metrics": {
+              "fused_qkv_count": 1,
+              "fused_gate_up_count": 1,
+              "total_horizontal_fusions": 2
+            }
+          },
+          {
+            "pass_name": "vertical_epilogue_fusion",
+            "nodes_before": 13,
+            "nodes_after": 10,
+            "metrics": {
+              "fused_rmsnorm_swiglu_count": 0,
+              "fused_swiglu_epilogue_count": 1,
+              "fused_linear_residual_count": 2,
+              "total_vertical_fusions": 3
+            }
+          },
+          {
+            "pass_name": "hardware_lowering_and_memory_planner",
+            "nodes_before": 10,
+            "nodes_after": 10,
+            "metrics": {
+              "mode": "exact_q8",
+              "champion_schedule_tag": "bk128_bn32_pf8_ch1",
+              "dram_bytes_saved": 26624,
+              "dram_reduction_pct": 0.969,
+              "activation_bytes_saved": 26624,
+              "activation_reduction_pct": 29.545,
+              "workspace_slot_count": 8,
+              "planned_workspace_bytes": 19456,
+              "naive_workspace_bytes": 29696
+            }
+          }
+        ],
+        "lowered_ops": [
+          {
+            "name": "attn_norm",
+            "op": "RMSNorm",
+            "c_kernel": "stdlib_f32",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "fused_qkv_0",
+            "op": "FusedQKVLinear",
+            "c_kernel": "ns_q8_matmul_exact",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "rope_q",
+            "op": "RoPE",
+            "c_kernel": "ns_rope_inplace",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "rope_k",
+            "op": "RoPE",
+            "c_kernel": "ns_rope_inplace",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "gqa_attn",
+            "op": "GQA_Attention",
+            "c_kernel": "ns_flash_gqa_attn",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "fused_linear_residual_0",
+            "op": "FusedLinearResidual",
+            "c_kernel": "ns_q8_matmul_exact",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "ffn_norm",
+            "op": "RMSNorm",
+            "c_kernel": "stdlib_f32",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "fused_gate_up_0",
+            "op": "FusedGateUpLinear",
+            "c_kernel": "ns_q8_matmul_exact",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "fused_swiglu_0",
+            "op": "FusedRMSNormSwiGLU",
+            "c_kernel": "ns_rmsnorm_swiglu",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "fused_linear_residual_1",
+            "op": "FusedLinearResidual",
+            "c_kernel": "ns_q8_matmul_exact",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          }
+        ]
+      },
+      "accuracy_vs_unfused_reference": {
+        "max_abs_err": 0.005305104,
+        "rmse": 0.001913526,
+        "cosine_sim": 0.99999161,
+        "nan_or_inf_count": 0
+      },
+      "fusion_equivalence_vs_unfused_kernels": {
+        "max_abs_err": 1.192093e-07,
+        "rmse": 1.871356e-08,
+        "cosine_sim": 1.0,
+        "nan_or_inf_count": 0
+      },
+      "latency_ms": {
+        "unfused_reference_ms": 462.7355,
+        "unfused_kernels_ms": 1.5893,
+        "compiled_fused_ms": 0.9743,
+        "speedup_vs_unfused_reference": 474.93,
+        "speedup_vs_unfused_kernels": 1.631
+      },
+      "verified": true
+    },
+    {
+      "shape": {
+        "M": 1,
+        "D": 512,
+        "FFN": 1024,
+        "H": 8,
+        "KVH": 4,
+        "HD": 64
+      },
+      "mode": "fast_q4",
+      "compiler_summary": {
+        "graph_name": "transformer_block",
+        "mode": "fast_q4",
+        "nodes_before": 17,
+        "nodes_after": 10,
+        "node_reduction_count": 7,
+        "node_reduction_pct": 41.18,
+        "schedule": {
+          "tag": "bk128_bn32_pf8_ch1",
+          "config": {
+            "BK_TILE": 128,
+            "BN_TILE": 32,
+            "PREFETCH_DIST": 8,
+            "OMP_CHUNK": 1
+          },
+          "train_geomean_gflops": 105.0777,
+          "heldout_geomean_gflops": 108.5749,
+          "heldout_speedup_vs_default": 1.404,
+          "source_path": "/home/antigravity/northstar-kernel/results/leaderboard_v13_autotuner.json"
+        },
+        "memory_plan": {
+          "mode": "fast_q4",
+          "dram_before": {
+            "activation_read_bytes": 50176,
+            "activation_write_bytes": 39936,
+            "activation_total_bytes": 90112,
+            "weight_read_bytes": 1478656,
+            "total_dram_bytes": 1568768
+          },
+          "dram_after": {
+            "activation_read_bytes": 33792,
+            "activation_write_bytes": 29696,
+            "activation_total_bytes": 63488,
+            "weight_read_bytes": 1478656,
+            "total_dram_bytes": 1542144
+          },
+          "dram_bytes_saved": 26624,
+          "dram_reduction_pct": 1.697,
+          "activation_bytes_saved": 26624,
+          "activation_reduction_pct": 29.545,
+          "naive_workspace_bytes": 29696,
+          "planned_workspace_bytes": 19456,
+          "workspace_slot_count": 8
+        },
+        "passes": [
+          {
+            "pass_name": "dead_code_elimination",
+            "nodes_before": 17,
+            "nodes_after": 16,
+            "metrics": {
+              "removed_count": 1,
+              "removed_nodes": [
+                "dead_aux_silu"
+              ]
+            }
+          },
+          {
+            "pass_name": "horizontal_linear_fusion",
+            "nodes_before": 16,
+            "nodes_after": 13,
+            "metrics": {
+              "fused_qkv_count": 1,
+              "fused_gate_up_count": 1,
+              "total_horizontal_fusions": 2
+            }
+          },
+          {
+            "pass_name": "vertical_epilogue_fusion",
+            "nodes_before": 13,
+            "nodes_after": 10,
+            "metrics": {
+              "fused_rmsnorm_swiglu_count": 0,
+              "fused_swiglu_epilogue_count": 1,
+              "fused_linear_residual_count": 2,
+              "total_vertical_fusions": 3
+            }
+          },
+          {
+            "pass_name": "hardware_lowering_and_memory_planner",
+            "nodes_before": 10,
+            "nodes_after": 10,
+            "metrics": {
+              "mode": "fast_q4",
+              "champion_schedule_tag": "bk128_bn32_pf8_ch1",
+              "dram_bytes_saved": 26624,
+              "dram_reduction_pct": 1.697,
+              "activation_bytes_saved": 26624,
+              "activation_reduction_pct": 29.545,
+              "workspace_slot_count": 8,
+              "planned_workspace_bytes": 19456,
+              "naive_workspace_bytes": 29696
+            }
+          }
+        ],
+        "lowered_ops": [
+          {
+            "name": "attn_norm",
+            "op": "RMSNorm",
+            "c_kernel": "stdlib_f32",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "fused_qkv_0",
+            "op": "FusedQKVLinear",
+            "c_kernel": "ns_q4_matmul_fast",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "rope_q",
+            "op": "RoPE",
+            "c_kernel": "ns_rope_inplace",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "rope_k",
+            "op": "RoPE",
+            "c_kernel": "ns_rope_inplace",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "gqa_attn",
+            "op": "GQA_Attention",
+            "c_kernel": "ns_flash_gqa_attn",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "fused_linear_residual_0",
+            "op": "FusedLinearResidual",
+            "c_kernel": "ns_q4_matmul_fast",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "ffn_norm",
+            "op": "RMSNorm",
+            "c_kernel": "stdlib_f32",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "fused_gate_up_0",
+            "op": "FusedGateUpLinear",
+            "c_kernel": "ns_q4_matmul_fast",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "fused_swiglu_0",
+            "op": "FusedRMSNormSwiGLU",
+            "c_kernel": "ns_rmsnorm_swiglu",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "fused_linear_residual_1",
+            "op": "FusedLinearResidual",
+            "c_kernel": "ns_q4_matmul_fast",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          }
+        ]
+      },
+      "accuracy_vs_unfused_reference": {
+        "max_abs_err": 0.1009504,
+        "rmse": 0.03384348,
+        "cosine_sim": 0.99737473,
+        "nan_or_inf_count": 0
+      },
+      "fusion_equivalence_vs_unfused_kernels": {
+        "max_abs_err": 1.192093e-07,
+        "rmse": 3.08094e-08,
+        "cosine_sim": 1.0,
+        "nan_or_inf_count": 0
+      },
+      "latency_ms": {
+        "unfused_reference_ms": 481.7085,
+        "unfused_kernels_ms": 1.4634,
+        "compiled_fused_ms": 0.8997,
+        "speedup_vs_unfused_reference": 535.39,
+        "speedup_vs_unfused_kernels": 1.627
+      },
+      "verified": true
+    },
+    {
+      "shape": {
+        "M": 16,
+        "D": 512,
+        "FFN": 1024,
+        "H": 8,
+        "KVH": 4,
+        "HD": 64
+      },
+      "mode": "exact_q8",
+      "compiler_summary": {
+        "graph_name": "transformer_block",
+        "mode": "exact_q8",
+        "nodes_before": 17,
+        "nodes_after": 10,
+        "node_reduction_count": 7,
+        "node_reduction_pct": 41.18,
+        "schedule": {
+          "tag": "bk128_bn32_pf8_ch1",
+          "config": {
+            "BK_TILE": 128,
+            "BN_TILE": 32,
+            "PREFETCH_DIST": 8,
+            "OMP_CHUNK": 1
+          },
+          "train_geomean_gflops": 105.0777,
+          "heldout_geomean_gflops": 108.5749,
+          "heldout_speedup_vs_default": 1.404,
+          "source_path": "/home/antigravity/northstar-kernel/results/leaderboard_v13_autotuner.json"
+        },
+        "memory_plan": {
+          "mode": "exact_q8",
+          "dram_before": {
+            "activation_read_bytes": 802816,
+            "activation_write_bytes": 638976,
+            "activation_total_bytes": 1441792,
+            "weight_read_bytes": 2658304,
+            "total_dram_bytes": 4100096
+          },
+          "dram_after": {
+            "activation_read_bytes": 540672,
+            "activation_write_bytes": 475136,
+            "activation_total_bytes": 1015808,
+            "weight_read_bytes": 2658304,
+            "total_dram_bytes": 3674112
+          },
+          "dram_bytes_saved": 425984,
+          "dram_reduction_pct": 10.39,
+          "activation_bytes_saved": 425984,
+          "activation_reduction_pct": 29.545,
+          "naive_workspace_bytes": 475136,
+          "planned_workspace_bytes": 311296,
+          "workspace_slot_count": 8
+        },
+        "passes": [
+          {
+            "pass_name": "dead_code_elimination",
+            "nodes_before": 17,
+            "nodes_after": 16,
+            "metrics": {
+              "removed_count": 1,
+              "removed_nodes": [
+                "dead_aux_silu"
+              ]
+            }
+          },
+          {
+            "pass_name": "horizontal_linear_fusion",
+            "nodes_before": 16,
+            "nodes_after": 13,
+            "metrics": {
+              "fused_qkv_count": 1,
+              "fused_gate_up_count": 1,
+              "total_horizontal_fusions": 2
+            }
+          },
+          {
+            "pass_name": "vertical_epilogue_fusion",
+            "nodes_before": 13,
+            "nodes_after": 10,
+            "metrics": {
+              "fused_rmsnorm_swiglu_count": 0,
+              "fused_swiglu_epilogue_count": 1,
+              "fused_linear_residual_count": 2,
+              "total_vertical_fusions": 3
+            }
+          },
+          {
+            "pass_name": "hardware_lowering_and_memory_planner",
+            "nodes_before": 10,
+            "nodes_after": 10,
+            "metrics": {
+              "mode": "exact_q8",
+              "champion_schedule_tag": "bk128_bn32_pf8_ch1",
+              "dram_bytes_saved": 425984,
+              "dram_reduction_pct": 10.39,
+              "activation_bytes_saved": 425984,
+              "activation_reduction_pct": 29.545,
+              "workspace_slot_count": 8,
+              "planned_workspace_bytes": 311296,
+              "naive_workspace_bytes": 475136
+            }
+          }
+        ],
+        "lowered_ops": [
+          {
+            "name": "attn_norm",
+            "op": "RMSNorm",
+            "c_kernel": "stdlib_f32",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "fused_qkv_0",
+            "op": "FusedQKVLinear",
+            "c_kernel": "ns_q8_matmul_exact",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "rope_q",
+            "op": "RoPE",
+            "c_kernel": "ns_rope_inplace",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "rope_k",
+            "op": "RoPE",
+            "c_kernel": "ns_rope_inplace",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "gqa_attn",
+            "op": "GQA_Attention",
+            "c_kernel": "ns_flash_gqa_attn",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "fused_linear_residual_0",
+            "op": "FusedLinearResidual",
+            "c_kernel": "ns_q8_matmul_exact",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "ffn_norm",
+            "op": "RMSNorm",
+            "c_kernel": "stdlib_f32",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "fused_gate_up_0",
+            "op": "FusedGateUpLinear",
+            "c_kernel": "ns_q8_matmul_exact",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "fused_swiglu_0",
+            "op": "FusedRMSNormSwiGLU",
+            "c_kernel": "ns_rmsnorm_swiglu",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "fused_linear_residual_1",
+            "op": "FusedLinearResidual",
+            "c_kernel": "ns_q8_matmul_exact",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          }
+        ]
+      },
+      "accuracy_vs_unfused_reference": {
+        "max_abs_err": 0.005398795,
+        "rmse": 0.001155861,
+        "cosine_sim": 0.9999957,
+        "nan_or_inf_count": 0
+      },
+      "fusion_equivalence_vs_unfused_kernels": {
+        "max_abs_err": 1.192093e-07,
+        "rmse": 1.743115e-08,
+        "cosine_sim": 1.0,
+        "nan_or_inf_count": 0
+      },
+      "latency_ms": {
+        "unfused_reference_ms": 2528.4386,
+        "unfused_kernels_ms": 18.3605,
+        "compiled_fused_ms": 11.3135,
+        "speedup_vs_unfused_reference": 223.49,
+        "speedup_vs_unfused_kernels": 1.623
+      },
+      "verified": true
+    },
+    {
+      "shape": {
+        "M": 16,
+        "D": 512,
+        "FFN": 1024,
+        "H": 8,
+        "KVH": 4,
+        "HD": 64
+      },
+      "mode": "fast_q4",
+      "compiler_summary": {
+        "graph_name": "transformer_block",
+        "mode": "fast_q4",
+        "nodes_before": 17,
+        "nodes_after": 10,
+        "node_reduction_count": 7,
+        "node_reduction_pct": 41.18,
+        "schedule": {
+          "tag": "bk128_bn32_pf8_ch1",
+          "config": {
+            "BK_TILE": 128,
+            "BN_TILE": 32,
+            "PREFETCH_DIST": 8,
+            "OMP_CHUNK": 1
+          },
+          "train_geomean_gflops": 105.0777,
+          "heldout_geomean_gflops": 108.5749,
+          "heldout_speedup_vs_default": 1.404,
+          "source_path": "/home/antigravity/northstar-kernel/results/leaderboard_v13_autotuner.json"
+        },
+        "memory_plan": {
+          "mode": "fast_q4",
+          "dram_before": {
+            "activation_read_bytes": 802816,
+            "activation_write_bytes": 638976,
+            "activation_total_bytes": 1441792,
+            "weight_read_bytes": 1478656,
+            "total_dram_bytes": 2920448
+          },
+          "dram_after": {
+            "activation_read_bytes": 540672,
+            "activation_write_bytes": 475136,
+            "activation_total_bytes": 1015808,
+            "weight_read_bytes": 1478656,
+            "total_dram_bytes": 2494464
+          },
+          "dram_bytes_saved": 425984,
+          "dram_reduction_pct": 14.586,
+          "activation_bytes_saved": 425984,
+          "activation_reduction_pct": 29.545,
+          "naive_workspace_bytes": 475136,
+          "planned_workspace_bytes": 311296,
+          "workspace_slot_count": 8
+        },
+        "passes": [
+          {
+            "pass_name": "dead_code_elimination",
+            "nodes_before": 17,
+            "nodes_after": 16,
+            "metrics": {
+              "removed_count": 1,
+              "removed_nodes": [
+                "dead_aux_silu"
+              ]
+            }
+          },
+          {
+            "pass_name": "horizontal_linear_fusion",
+            "nodes_before": 16,
+            "nodes_after": 13,
+            "metrics": {
+              "fused_qkv_count": 1,
+              "fused_gate_up_count": 1,
+              "total_horizontal_fusions": 2
+            }
+          },
+          {
+            "pass_name": "vertical_epilogue_fusion",
+            "nodes_before": 13,
+            "nodes_after": 10,
+            "metrics": {
+              "fused_rmsnorm_swiglu_count": 0,
+              "fused_swiglu_epilogue_count": 1,
+              "fused_linear_residual_count": 2,
+              "total_vertical_fusions": 3
+            }
+          },
+          {
+            "pass_name": "hardware_lowering_and_memory_planner",
+            "nodes_before": 10,
+            "nodes_after": 10,
+            "metrics": {
+              "mode": "fast_q4",
+              "champion_schedule_tag": "bk128_bn32_pf8_ch1",
+              "dram_bytes_saved": 425984,
+              "dram_reduction_pct": 14.586,
+              "activation_bytes_saved": 425984,
+              "activation_reduction_pct": 29.545,
+              "workspace_slot_count": 8,
+              "planned_workspace_bytes": 311296,
+              "naive_workspace_bytes": 475136
+            }
+          }
+        ],
+        "lowered_ops": [
+          {
+            "name": "attn_norm",
+            "op": "RMSNorm",
+            "c_kernel": "stdlib_f32",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "fused_qkv_0",
+            "op": "FusedQKVLinear",
+            "c_kernel": "ns_q4_matmul_fast",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "rope_q",
+            "op": "RoPE",
+            "c_kernel": "ns_rope_inplace",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "rope_k",
+            "op": "RoPE",
+            "c_kernel": "ns_rope_inplace",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "gqa_attn",
+            "op": "GQA_Attention",
+            "c_kernel": "ns_flash_gqa_attn",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "fused_linear_residual_0",
+            "op": "FusedLinearResidual",
+            "c_kernel": "ns_q4_matmul_fast",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "ffn_norm",
+            "op": "RMSNorm",
+            "c_kernel": "stdlib_f32",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "fused_gate_up_0",
+            "op": "FusedGateUpLinear",
+            "c_kernel": "ns_q4_matmul_fast",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "fused_swiglu_0",
+            "op": "FusedRMSNormSwiGLU",
+            "c_kernel": "ns_rmsnorm_swiglu",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          },
+          {
+            "name": "fused_linear_residual_1",
+            "op": "FusedLinearResidual",
+            "c_kernel": "ns_q4_matmul_fast",
+            "schedule_tag": "bk128_bn32_pf8_ch1"
+          }
+        ]
+      },
+      "accuracy_vs_unfused_reference": {
+        "max_abs_err": 0.1215207,
+        "rmse": 0.02127015,
+        "cosine_sim": 0.99854831,
+        "nan_or_inf_count": 0
+      },
+      "fusion_equivalence_vs_unfused_kernels": {
+        "max_abs_err": 1.490116e-07,
+        "rmse": 3.029727e-08,
+        "cosine_sim": 1.0,
+        "nan_or_inf_count": 0
+      },
+      "latency_ms": {
+        "unfused_reference_ms": 2447.1668,
+        "unfused_kernels_ms": 18.3825,
+        "compiled_fused_ms": 11.2809,
+        "speedup_vs_unfused_reference": 216.93,
+        "speedup_vs_unfused_kernels": 1.63
+      },
+      "verified": true
+    }
+  ]
+}

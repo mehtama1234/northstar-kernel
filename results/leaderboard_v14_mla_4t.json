@@ -1,0 +1,13 @@
+{
+  "track": "Track 1 — DeepSeek-V3 MLA with Matrix Absorption (v14_deepseek_mla)",
+  "model_config": {"name": "DeepSeek-V3 MLA Decode", "seq_q": 1, "num_heads": 16, "head_dim": 128, "d_latent": 512, "q8_block_size": 32, "bytes_per_tok_mha_fp32": 16384, "bytes_per_tok_mla_fp32": 2048, "bytes_per_tok_mla_q8": 576},
+  "threads": 4,
+  "tolerances": {"fp32_max_abs_err": 1.000000e-04, "fp32_nrmse": 1.000000e-05, "q8_nrmse": 1.000000e-02},
+  "all_passed": true,
+  "results": [
+    {"shape":"mla_decode_kv1024","seq_kv":1024,"num_heads":16,"head_dim":128,"d_latent":512,"threads":4,"unabsorbed_fp32_ms":794.7670,"absorbed_fp32_ms":0.5197,"absorbed_q8_ms":0.6243,"speedup_fp32_vs_unabsorbed":1529.36,"speedup_q8_vs_unabsorbed":1273.06,"speedup_q8_vs_fp32":0.83,"kv_ram_mha_fp32_mb":16.000,"kv_ram_mla_fp32_mb":2.000,"kv_ram_mla_q8_mb":0.562,"kv_compression_fp32":8.00,"kv_compression_q8":28.44,"fp32_max_abs_err":8.941e-08,"fp32_nrmse":3.719e-07,"fp32_nan_or_inf":0,"q8_max_abs_err":2.267e-03,"q8_nrmse":7.639e-03,"q8_nan_or_inf":0,"passed":true},
+    {"shape":"mla_decode_kv4096","seq_kv":4096,"num_heads":16,"head_dim":128,"d_latent":512,"threads":4,"unabsorbed_fp32_ms":3658.7630,"absorbed_fp32_ms":1.6354,"absorbed_q8_ms":1.3163,"speedup_fp32_vs_unabsorbed":2237.29,"speedup_q8_vs_unabsorbed":2779.65,"speedup_q8_vs_fp32":1.24,"kv_ram_mha_fp32_mb":64.000,"kv_ram_mla_fp32_mb":8.000,"kv_ram_mla_q8_mb":2.250,"kv_compression_fp32":8.00,"kv_compression_q8":28.44,"fp32_max_abs_err":9.965e-08,"fp32_nrmse":4.672e-07,"fp32_nan_or_inf":0,"q8_max_abs_err":1.304e-03,"q8_nrmse":6.586e-03,"q8_nan_or_inf":0,"passed":true},
+    {"shape":"mla_decode_kv8192","seq_kv":8192,"num_heads":16,"head_dim":128,"d_latent":512,"threads":4,"unabsorbed_fp32_ms":8023.5850,"absorbed_fp32_ms":5.5766,"absorbed_q8_ms":4.6656,"speedup_fp32_vs_unabsorbed":1438.80,"speedup_q8_vs_unabsorbed":1719.74,"speedup_q8_vs_fp32":1.20,"kv_ram_mha_fp32_mb":128.000,"kv_ram_mla_fp32_mb":16.000,"kv_ram_mla_q8_mb":4.500,"kv_compression_fp32":8.00,"kv_compression_q8":28.44,"fp32_max_abs_err":8.196e-08,"fp32_nrmse":5.103e-07,"fp32_nan_or_inf":0,"q8_max_abs_err":1.070e-03,"q8_nrmse":5.965e-03,"q8_nan_or_inf":0,"passed":true},
+    {"shape":"mla_decode_kv16384","seq_kv":16384,"num_heads":16,"head_dim":128,"d_latent":512,"threads":4,"unabsorbed_fp32_ms":15456.6664,"absorbed_fp32_ms":6.9121,"absorbed_q8_ms":4.6916,"speedup_fp32_vs_unabsorbed":2236.17,"speedup_q8_vs_unabsorbed":3294.56,"speedup_q8_vs_fp32":1.47,"kv_ram_mha_fp32_mb":256.000,"kv_ram_mla_fp32_mb":32.000,"kv_ram_mla_q8_mb":9.000,"kv_compression_fp32":8.00,"kv_compression_q8":28.44,"fp32_max_abs_err":1.192e-07,"fp32_nrmse":6.034e-07,"fp32_nan_or_inf":0,"q8_max_abs_err":9.809e-04,"q8_nrmse":5.499e-03,"q8_nan_or_inf":0,"passed":true}
+  ]
+}

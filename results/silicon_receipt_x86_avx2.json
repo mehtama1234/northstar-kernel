@@ -1,7 +1,7 @@
 {
-  "schema": "northstar_silicon_receipt.v5",
-  "release": "v4.0.0",
-  "generated_at_utc": "2026-12-28T06:47:47.245408+00:00",
+  "schema": "northstar_silicon_receipt.v6",
+  "release": "v5.0.0",
+  "generated_at_utc": "2026-12-28T07:15:43.116640+00:00",
   "repository": "https://github.com/mehtama1234/northstar-kernel",
   "target_consumers": [
     "mehtama1234/inference-north-star",
@@ -17,9 +17,9 @@
     "all_shapes_beat_openblas_fp32": true,
     "python_c_abi_verified": true,
     "live_openai_sse_server_verified": true,
-    "gguf_v3_roundtrip_32_of_32_exact": true,
-    "continuous_batching_cow_zero_contamination": true,
-    "evolutionary_autotuner_zero_forgetting_passed": true
+    "deepseek_mla_absorbed_verified": true,
+    "bitnet_158bit_ternary_verified": true,
+    "graph_fusion_compiler_verified": true
   },
   "hardware": {
     "arch": "x86_64",
@@ -40,6 +40,8 @@
     "oracle/oracle_q4.hpp": "3295aa6dc323abf14aa74f27a852892068e80f044a776904d3da606401bc99c4",
     "oracle/oracle_attn.hpp": "619474f86df70e7e7cb73f5b3eb95f4c8c9062a3f4840c1e36c30cf0907d742d",
     "oracle/oracle_moe.hpp": "81cfe501e1ed787c8e01c6ff94e555880821efe033e88d8bf024856a9a883e4a",
+    "oracle/oracle_mla.hpp": "47f8b36f6f0309ce166a6e9cb7ef7a57643f4ba3901b869c9c76f19ec55728de",
+    "oracle/oracle_ternary.hpp": "ca49c13b9caa9d31f619d34de88d46e5ec88f5589f2bbbafe36f1bb8753093b9",
     "kernels/v5_avx2_l2_dp.hpp": "96ff6a3ea5d35d10aa7240be3c4a09e8c467a10a57cf12a2ebe08714051f2385",
     "kernels/v6_flash_attn_rope.hpp": "8d186737f97012290a2f98042ecd2e2d1e2ffb2a2e924bd52d93ff0f2f0d6637",
     "kernels/v7_paged_q8_kv_attn.hpp": "c6d0bb2ddfd97ecd7972586fc63f99c3bd167ee3ac32136c7d7a560705205df0",
@@ -47,25 +49,27 @@
     "kernels/v9_moe_grouped_q4_q8.hpp": "8faa317455a51534615fb306a33d8a7085659c6b1a3831eea1b9f305bb618614",
     "kernels/v10_speculative_engine.hpp": "3100691ff2e47fa3e93b1ca53c74df246e942400866f9e23d3d357c4f6fa298e",
     "kernels/v12_continuous_batch_scheduler.hpp": "6e40202061cfadd7d31b741b0646a49238e9be3b11d9dd9fdf56d4aaeadb0085",
+    "kernels/v14_deepseek_mla.hpp": "017873feed2440644a2309c727dc95fd1e4fb1549a27c4f0b69b7405bcb662ee",
+    "kernels/v15_bitnet_ternary.hpp": "e6feb23e2fb78c1b728b8354aae1242d8059856c16a559586f88d6235e508781",
     "src/gguf_format.hpp": "5f662dcc5ad408754b378292ecf6bf700dac2b3f9191b61f881ba9e530ca9eb3",
     "src/tiny_llama_runtime.hpp": "a0cc01e5e44f6ea6ae3354af8415fa834a1dd0153abd996b0dd63f5c51af813f",
     "src/northstar_c_api.cpp": "ba699f49f88ec9e3f288802bcbac0c91f88e555f4c065397d95f523a0416bb5e",
     "python/northstar_kernel/server.py": "cde4b0f9a35fad600e795955d322debc3991e6221b2a1708af995af7267ea88a",
+    "python/northstar_kernel/compiler.py": "9c420e20f590bd7f492a4ba407d0b8b3fafa602d972fa139000eac9efd0a65f8",
     "scripts/evo_autotuner.py": "8387de54aa1a951932b6760879236016e923ac950d2bf43fb58633916d3fb56f"
   },
-  "v4_0_0_highlights_4t": {
-    "v11_gguf_q8_exact_tokens": "32/32",
-    "v11_gguf_q8_logit_max_abs_err": 3.576e-07,
-    "v11_gguf_q4_prefill_tok_s": 4167.6,
-    "v11_gguf_q4_decode_tok_s": 1737.9,
-    "v12_continuous_batch_makespan_speedup": 2.15,
-    "v12_p50_ttft_speedup": 4.24,
-    "v12_kv_ram_saved_pct": 70.15,
-    "v12_solo_vs_batched_max_abs_err": 8.941e-08,
-    "v13_autotuner_champion": "bk128_bn32_pf8_ch1",
-    "v13_train_geomean_speedup": 1.775,
-    "v13_heldout_geomean_speedup": 1.404,
-    "v13_heldout_prefill_64x3072_gflops": 170.31
+  "v5_0_0_highlights_4t": {
+    "v14_mla_16k_abs_q8_ms": 4.692,
+    "v14_mla_16k_speedup_vs_unabsorbed": 3294.6,
+    "v14_mla_kv_ram_compression_vs_mha": 28.44,
+    "v14_mla_abs_fp32_max_abs_err": 1.19e-07,
+    "v15_bitnet_weight_compression": 14.22,
+    "v15_bitnet_heldout_decode_8192x3072_speedup": 11.14,
+    "v15_bitnet_heldout_prefill_64x3072_gflops": 346.63,
+    "v16_compiler_node_reduction": "17 -> 10 (-41.2%)",
+    "v16_compiler_activation_dram_reduction_pct": 29.5,
+    "v16_compiler_m1_q4_speedup_vs_unfused_c": 5.92,
+    "v16_compiler_fusion_max_abs_err": 1.19e-07
   },
   "end_to_end_llama3_3b_layer_4t": [
     {
@@ -114,5 +118,5 @@
       "nrmse_q4": 0.00724
     }
   ],
-  "receipt_sha256": "f4f68e47d309daf390799d8c353135dae0405c52415054c6e8335d3a57407678"
+  "receipt_sha256": "be5ae77acc886515d60e404f1eb961dce31881f3c31735325d998b27fce738fb"
 }
