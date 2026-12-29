@@ -5,20 +5,20 @@
   "model_config": {"layers": 1, "hidden_dim": 3072, "ffn_dim": 8192, "num_heads": 24, "num_kv_heads": 8, "head_dim": 128, "vocab_size": 512},
   "threads": 4,
   "standalone_tree_attn_k15_p1024": {
-    "median_ms": 8.1547,
+    "median_ms": 7.9472,
     "max_abs_err_vs_fp64": 3.353e-08,
     "self_test_worst_err": 4.470e-08
   },
   "autoregressive_baseline": {
     "tokens_generated": 128,
-    "total_ms": 2971.872,
-    "ms_per_token": 23.2178,
-    "tokens_per_sec": 43.070
+    "total_ms": 2996.764,
+    "ms_per_token": 23.4122,
+    "tokens_per_sec": 42.713
   },
   "all_exact_128_of_128": true,
   "all_verified": true,
   "results": [
-    {"workload":"speculative_tree_verify","regime":"high_acceptance_k15","shape":"K=15_depth4_128tok_high_acceptance_k15","impl":"v44_speculative_tree_k15","threads":4,"branch_hit_prob":0.94,"tokens_generated":128,"exact_matches":128,"exact_100pct":true,"verify_steps":28,"mean_accepted_tokens_per_step":4.571,"median_ms":1581.556,"ms_per_step":56.484,"tokens_per_sec":80.933,"speedup_vs_ar":1.879,"max_abs_err":3.353e-08,"verified":true},
-    {"workload":"speculative_tree_verify","regime":"medium_acceptance_k15","shape":"K=15_depth4_128tok_medium_acceptance_k15","impl":"v44_speculative_tree_k15","threads":4,"branch_hit_prob":0.82,"tokens_generated":128,"exact_matches":128,"exact_100pct":true,"verify_steps":45,"mean_accepted_tokens_per_step":2.844,"median_ms":2526.546,"ms_per_step":56.145,"tokens_per_sec":50.662,"speedup_vs_ar":1.176,"max_abs_err":3.353e-08,"verified":true}
+    {"workload":"speculative_tree_verify","regime":"high_acceptance_k15","shape":"K=15_depth4_128tok_high_acceptance_k15","impl":"v44_speculative_tree_k15","threads":4,"branch_hit_prob":0.94,"tokens_generated":128,"exact_matches":128,"exact_100pct":true,"verify_steps":28,"mean_accepted_tokens_per_step":4.571,"median_ms":1482.080,"ms_per_step":52.931,"tokens_per_sec":86.365,"speedup_vs_ar":2.022,"max_abs_err":3.353e-08,"verified":true},
+    {"workload":"speculative_tree_verify","regime":"medium_acceptance_k15","shape":"K=15_depth4_128tok_medium_acceptance_k15","impl":"v44_speculative_tree_k15","threads":4,"branch_hit_prob":0.82,"tokens_generated":128,"exact_matches":128,"exact_100pct":true,"verify_steps":45,"mean_accepted_tokens_per_step":2.844,"median_ms":2516.187,"ms_per_step":55.915,"tokens_per_sec":50.871,"speedup_vs_ar":1.191,"max_abs_err":3.353e-08,"verified":true}
   ]
 }

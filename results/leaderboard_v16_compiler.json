@@ -1,6 +1,6 @@
 {
   "benchmark": "NorthStar-Kernel v5.0 Track 3 \u2014 Declarative Transformer IR & Graph Fusion Compiler",
-  "timestamp_utc": "2026-12-29T17:07:16.753712+00:00",
+  "timestamp_utc": "2026-12-29T17:47:15.635305+00:00",
   "host": {
     "platform": "Linux-6.18.65-x86_64-with-glibc2.39",
     "machine": "x86_64",
@@ -30,12 +30,12 @@
     "rmsnorm_swiglu_max_abs_err": 1.192093e-07,
     "exact_q8_m1_cosine_sim": 0.99999161,
     "exact_q8_m16_cosine_sim": 0.9999957,
-    "fast_q4_m1_speedup_vs_ref": 498.41,
-    "fast_q4_m16_speedup_vs_ref": 166.65,
-    "fast_q4_m1_speedup_vs_unfused_c": 5.577,
-    "fast_q4_m16_speedup_vs_unfused_c": 1.918,
+    "fast_q4_m1_speedup_vs_ref": 536.13,
+    "fast_q4_m16_speedup_vs_ref": 24.19,
+    "fast_q4_m1_speedup_vs_unfused_c": 1.62,
+    "fast_q4_m16_speedup_vs_unfused_c": 0.329,
     "all_tests_passed": true,
-    "total_suite_wall_sec": 22.946
+    "total_suite_wall_sec": 25.045
   },
   "rmsnorm_swiglu_subgraph": {
     "shape": {
@@ -55,9 +55,9 @@
       "nan_or_inf_count": 0
     },
     "latency_ms": {
-      "unfused_reference_ms": 8.8024,
-      "compiled_fused_ms": 0.0349,
-      "speedup_vs_unfused_reference": 252.57
+      "unfused_reference_ms": 8.0673,
+      "compiled_fused_ms": 8.002,
+      "speedup_vs_unfused_reference": 1.01
     },
     "verified": true
   },
@@ -242,11 +242,11 @@
         "nan_or_inf_count": 0
       },
       "latency_ms": {
-        "unfused_reference_ms": 469.0242,
-        "unfused_kernels_ms": 1.6059,
-        "compiled_fused_ms": 0.8889,
-        "speedup_vs_unfused_reference": 527.68,
-        "speedup_vs_unfused_kernels": 1.807
+        "unfused_reference_ms": 446.3646,
+        "unfused_kernels_ms": 1.5407,
+        "compiled_fused_ms": 0.8828,
+        "speedup_vs_unfused_reference": 505.62,
+        "speedup_vs_unfused_kernels": 1.745
       },
       "verified": true
     },
@@ -430,11 +430,11 @@
         "nan_or_inf_count": 0
       },
       "latency_ms": {
-        "unfused_reference_ms": 473.4903,
-        "unfused_kernels_ms": 5.2978,
-        "compiled_fused_ms": 0.95,
-        "speedup_vs_unfused_reference": 498.41,
-        "speedup_vs_unfused_kernels": 5.577
+        "unfused_reference_ms": 535.6342,
+        "unfused_kernels_ms": 1.6186,
+        "compiled_fused_ms": 0.9991,
+        "speedup_vs_unfused_reference": 536.13,
+        "speedup_vs_unfused_kernels": 1.62
       },
       "verified": true
     },
@@ -618,11 +618,11 @@
         "nan_or_inf_count": 0
       },
       "latency_ms": {
-        "unfused_reference_ms": 2622.7047,
-        "unfused_kernels_ms": 31.5694,
-        "compiled_fused_ms": 16.0423,
-        "speedup_vs_unfused_reference": 163.49,
-        "speedup_vs_unfused_kernels": 1.968
+        "unfused_reference_ms": 3787.1583,
+        "unfused_kernels_ms": 53.0613,
+        "compiled_fused_ms": 16.0122,
+        "speedup_vs_unfused_reference": 236.52,
+        "speedup_vs_unfused_kernels": 3.314
       },
       "verified": true
     },
@@ -806,11 +806,11 @@
         "nan_or_inf_count": 0
       },
       "latency_ms": {
-        "unfused_reference_ms": 2672.1495,
-        "unfused_kernels_ms": 30.7531,
-        "compiled_fused_ms": 16.0346,
-        "speedup_vs_unfused_reference": 166.65,
-        "speedup_vs_unfused_kernels": 1.918
+        "unfused_reference_ms": 2521.2921,
+        "unfused_kernels_ms": 34.2537,
+        "compiled_fused_ms": 104.2353,
+        "speedup_vs_unfused_reference": 24.19,
+        "speedup_vs_unfused_kernels": 0.329
       },
       "verified": true
     }

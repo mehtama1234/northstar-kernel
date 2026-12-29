@@ -74,6 +74,8 @@ OPTIONAL_SPECS: list[tuple[str, str, str, list[str]]] = [
     ("v46", "v45-v46", "v46_multilayer_e2e", ["v46_multilayer_e2e_4t.json"]),
     ("v47", "v47-v48", "v47_avx2_fft", ["v47_fft_4t.json"]),
     ("v48", "v47-v48", "v48_unified_serving", ["v48_serving_4t.json"]),
+    ("v49", "v49-v50", "v49_avx2_spmm_gnn", ["v49_spmm_4t.json"]),
+    ("v50", "v49-v50", "v50_avx2_conv2d_ds", ["v50_conv2d_4t.json"]),
 ]
 
 OPTIONAL_FILES = [spec[3][0] for spec in OPTIONAL_SPECS]
@@ -442,6 +444,20 @@ def extract_optional_milestone_rows(
                     f"p50/p99 {fmt_num(item.get('p50_step_ms'), 2)}/{fmt_num(item.get('p99_step_ms'), 2)} ms · "
                     f"Exact {item.get('exact_tokens', 0)}/{item.get('total_tokens', 0)} tok · "
                     f"O(1) KV {fmt_num(item.get('kv_kb_total'), 1)} KB"
+                )
+            elif milestone == "v49" and item.get("sparsity_pct") is not None:
+                notes = (
+                    f"Sparsity {fmt_num(item['sparsity_pct'], 2)}% · "
+                    f"{fmt_num(item.get('speedup_vs_openblas_fp32'), 2)}x vs Dense OpenBLAS · "
+                    f"{fmt_num(item.get('speedup_vs_scalar'), 2)}x vs Scalar CSR · "
+                    f"CSR {fmt_num(item.get('csr_mem_mb'), 2)} MB ({fmt_num(item.get('mem_compression_x'), 1)}x)"
+                )
+            elif milestone == "v50" and item.get("l1_row_buf_kb") is not None:
+                notes = (
+                    f"Direct 3x3 DW+1x1 PW+BN+ReLU6 (s={item.get('stride', 1)}) · "
+                    f"{fmt_num(item.get('gflops'), 2)} GF/s · "
+                    f"{fmt_num(item.get('speedup_vs_scalar'), 2)}x vs scalar · "
+                    f"L1 row buf {fmt_num(item.get('l1_row_buf_kb'), 1)} KB"
                 )
             elif milestone == "v28" and "gcc_ms" in item and "clang_ms" in item:
                 notes = (
@@ -1261,6 +1277,7 @@ def build_payload() -> dict[str, Any]:
         "has_v43_v44": "v43-v44" in present_cats,
         "has_v45_v46": "v45-v46" in present_cats,
         "has_v47_v48": "v47-v48" in present_cats,
+        "has_v49_v50": "v49-v50" in present_cats,
         "inventory": inventory,
     }
 
@@ -1535,7 +1552,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <section class="panel" aria-label="Filterable Kernel Leaderboard">
     <div class="panel-head">
       <div>
-        <h2 class="panel-title">Verified Kernel Milestone Leaderboard (v0–v48)</h2>
+        <h2 class="panel-title">Verified Kernel Milestone Leaderboard (v0–v50)</h2>
         <p class="panel-sub" id="row-count-label">Loading verified rows…</p>
       </div>
       <div class="tabs" id="cat-tabs">
@@ -1673,6 +1690,7 @@ const DATA = __DASHBOARD_DATA__;
     [DATA.has_v43_v44, "v43-v44", "v43–v44 FP8-SwiGLU/SpecTree"],
     [DATA.has_v45_v46, "v45-v46", "v45–v46 Q2-G64/4L-E2E"],
     [DATA.has_v47_v48, "v47-v48", "v47–v48 Spectral-FFT/Serving"],
+    [DATA.has_v49_v50, "v49-v50", "v49–v50 SpMM-GNN/Conv2D"],
   ];
   optTabs.forEach(([enabled, cat, label]) => {
     if (!enabled) return;

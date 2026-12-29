@@ -28,6 +28,8 @@ NEW_PINNED_ARTIFACTS = [
     "kernels/v46_multilayer_e2e.hpp",
     "kernels/v47_avx2_fft.hpp",
     "kernels/v48_unified_serving.hpp",
+    "kernels/v49_avx2_spmm_gnn.hpp",
+    "kernels/v50_avx2_conv2d.hpp",
     "bench/bench_v39_fp16_bf16.cpp",
     "bench/bench_v40_awq_int4.cpp",
     "bench/bench_v41_streaming_attn.cpp",
@@ -37,6 +39,8 @@ NEW_PINNED_ARTIFACTS = [
     "bench/bench_v46_multilayer_e2e.cpp",
     "bench/bench_v47_fft.cpp",
     "bench/bench_v48_serving.cpp",
+    "bench/bench_v49_spmm.cpp",
+    "bench/bench_v50_conv2d.cpp",
     "src/northstar_c_api.h",
     "src/northstar_c_api.cpp",
     "tests/test_cabi_v4.py",
@@ -71,10 +75,12 @@ def main() -> int:
     v46 = load_json("results/v46_multilayer_e2e_4t.json")
     v47 = load_json("results/v47_fft_4t.json")
     v48 = load_json("results/v48_serving_4t.json")
+    v49 = load_json("results/v49_spmm_4t.json")
+    v50 = load_json("results/v50_conv2d_4t.json")
 
     # Update schema & release
-    receipt["schema"] = "northstar_silicon_receipt.v18"
-    receipt["release"] = "v18.0.0"
+    receipt["schema"] = "northstar_silicon_receipt.v19"
+    receipt["release"] = "v19.0.0"
     receipt["generated_at_utc"] = datetime.now(timezone.utc).isoformat()
 
     # Recompute all pinned artifact SHA-256 hashes from disk
@@ -137,6 +143,8 @@ def main() -> int:
     v46_sum = v46["summary"]
     v47_sum = v47["summary"]
     v48_sum = v48["summary"]
+    v49_sum = v49["summary"]
+    v50_sum = v50["summary"]
 
     v37_sum = v37["summary"]
     v37_str = (
@@ -170,6 +178,8 @@ def main() -> int:
     vs["v48_unified_serving_exact_all_streams"] = (
         int(v48.get("exact_token_matches", 0)) == int(v48.get("total_tokens_checked", 416))
     )
+    vs["v49_avx2_spmm_gnn_verified"] = bool(v49.get("all_verified", False))
+    vs["v50_avx2_conv2d_verified"] = bool(v50.get("all_verified", False))
     vs["asan_ubsan_16kernel_zero_errors"] = (
         bool(v37.get("all_passed", False)) and int(v37_sum["kernels_audited"]) >= 16
     )
@@ -178,6 +188,9 @@ def main() -> int:
     )
     vs["asan_ubsan_20kernel_zero_errors"] = (
         bool(v37.get("all_passed", False)) and int(v37_sum["kernels_audited"]) >= 20
+    )
+    vs["asan_ubsan_22kernel_zero_errors"] = (
+        bool(v37.get("all_passed", False)) and int(v37_sum["kernels_audited"]) >= 22
     )
     receipt["verification_status"] = vs
 
@@ -253,6 +266,20 @@ def main() -> int:
         "v48_serving_o1_kv_kb_per_stream": round(float(v48_sum["kv_memory_o1_kb_per_stream"]), 2),
         "v48_serving_exact_tokens": f"{v48['exact_token_matches']}/{v48['total_tokens_checked']} (100%)",
         "v48_serving_worst_logit_err_vs_fp64": float(f"{float(v48['worst_logit_max_abs_err']):.3e}"),
+        "v37_asan_ubsan_kernels_passed": v37_str,
+    }
+
+    receipt["v19_0_0_highlights_4t"] = {
+        "v49_spmm_peak_gflops": round(float(v49_sum["peak_spmm_gflops"]), 2),
+        "v49_spmm_peak_effective_dense_gflops": round(float(v49_sum["peak_effective_dense_gflops"]), 2),
+        "v49_spmm_max_speedup_vs_openblas_fp32": round(float(v49_sum["max_speedup_vs_openblas_fp32"]), 2),
+        "v49_spmm_min_speedup_vs_openblas_fp32": round(float(v49_sum["min_speedup_vs_openblas_fp32"]), 2),
+        "v49_spmm_max_speedup_vs_scalar": round(float(v49_sum["max_speedup_vs_scalar"]), 2),
+        "v49_spmm_worst_max_abs_err_vs_fp64": float(f"{float(v49['worst_max_abs_err']):.3e}"),
+        "v50_conv2d_peak_gflops": round(float(v50_sum["peak_gflops"]), 2),
+        "v50_conv2d_max_speedup_vs_scalar": round(float(v50_sum["max_speedup_vs_scalar"]), 2),
+        "v50_conv2d_min_speedup_vs_scalar": round(float(v50_sum["min_speedup_vs_scalar"]), 2),
+        "v50_conv2d_worst_max_abs_err_vs_fp64": float(f"{float(v50['worst_max_abs_err']):.3e}"),
         "v37_asan_ubsan_kernels_passed": v37_str,
     }
 

@@ -40,7 +40,7 @@
       ],
       "max_abs_err_vs_fp64": 1.006e-06,
       "tolerance": 1e-05,
-      "elapsed_ms": 29.454,
+      "elapsed_ms": 29.258,
       "passed": true
     },
     {
@@ -51,7 +51,7 @@
       ],
       "max_abs_err_vs_fp64": 6.752e-07,
       "tolerance": 1e-05,
-      "elapsed_ms": 31.3,
+      "elapsed_ms": 31.604,
       "passed": true
     },
     {
@@ -62,7 +62,7 @@
       ],
       "max_abs_err_vs_fp64": 8.445e-07,
       "tolerance": 0.0001,
-      "elapsed_ms": 26.607,
+      "elapsed_ms": 26.422,
       "passed": true
     },
     {
@@ -72,9 +72,9 @@
       ],
       "max_abs_err_vs_fp64": 6.268e-08,
       "tolerance": 1e-05,
-      "elapsed_ms": 164.955,
+      "elapsed_ms": 153.755,
       "passed": true
     }
   ],
-  "generated_at_utc": "2026-12-29T17:06:50.940324+00:00"
+  "generated_at_utc": "2026-12-29T17:46:47.752313+00:00"
 }
