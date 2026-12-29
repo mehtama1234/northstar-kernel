@@ -47,6 +47,9 @@ EXPORTED_C_ABI_SYMBOLS: tuple[str, ...] = (
     "ns_pack_awq_int4_g128",
     "ns_awq_int4_g128_matmul",
     "ns_streaming_sink_attn_step",
+    "ns_moe_grouped_swiglu_fp32",
+    "ns_spec_tree_attn_flash",
+    "ns_verify_spec_tree_exact",
 )
 
 

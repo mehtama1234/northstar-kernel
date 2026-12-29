@@ -101,6 +101,48 @@ NS_API void ns_streaming_sink_attn_step(
     int apply_rope
 );
 
+// --- v4.1 Additions (v21.0.0): v53 Top-K MoE Grouped SwiGLU & v54 Speculative Tree-Attention ---
+// Contiguous expert layouts:
+//   W_gate_all: [E, FFN, D], W_up_all: [E, FFN, D], W_down_all: [E, D, FFN]
+NS_API void ns_moe_grouped_swiglu_fp32(
+    int M, int D, int FFN, int E, int top_k,
+    const float* X,
+    const float* W_router,
+    const float* W_gate_all,
+    const float* W_up_all,
+    const float* W_down_all,
+    float* Y_out
+);
+
+// Flash-style online-softmax Speculative Decoding Tree-Attention:
+//   Q: [H, K_tree, HD], K_prefix/V_prefix: [KVH, L_kv, HD],
+//   K_tree_kv/V_tree_kv: [KVH, K_tree, HD], ancestor_mask: [K_tree, K_tree] uint8,
+//   O: [H, K_tree, HD]
+NS_API void ns_spec_tree_attn_flash(
+    int H, int KVH, int L_kv, int K_tree, int HD,
+    const float* Q,
+    const float* K_prefix,
+    const float* V_prefix,
+    const float* K_tree_kv,
+    const float* V_tree_kv,
+    const uint8_t* ancestor_mask,
+    float* O
+);
+
+// Exact greedy longest-accepted-prefix speculative tree verifier:
+//   accepted_nodes_out:  capacity >= K_tree
+//   accepted_tokens_out: capacity >= K_tree + 1
+NS_API void ns_verify_spec_tree_exact(
+    int K_tree, int V,
+    const int* parent,
+    const int* token_id,
+    const float* target_logits,
+    int* accepted_nodes_out,
+    int* accepted_tokens_out,
+    int* out_num_nodes,
+    int* out_num_tokens
+);
+
 #ifdef __cplusplus
 } // extern "C"
 #endif

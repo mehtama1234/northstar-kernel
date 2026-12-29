@@ -48,6 +48,9 @@ ALL_CABI_V4_SYMBOLS = [
     "ns_pack_awq_int4_g128",
     "ns_awq_int4_g128_matmul",
     "ns_streaming_sink_attn_step",
+    "ns_moe_grouped_swiglu_fp32",
+    "ns_spec_tree_attn_flash",
+    "ns_verify_spec_tree_exact",
 ]
 
 
@@ -240,7 +243,7 @@ def main() -> int:
     abi = int(lib.ns_abi_version())
     threads = int(lib.ns_num_threads())
     missing = [s for s in ALL_CABI_V4_SYMBOLS if not hasattr(lib, s)]
-    assert ver == "4.0.0", f"Expected ns_version=='4.0.0', got {ver!r}"
+    assert ver == "4.1.0", f"Expected ns_version=='4.1.0', got {ver!r}"
     assert abi == 4, f"Expected ns_abi_version==4, got {abi}"
     assert not missing, f"Missing C ABI v4.0 symbols: {missing}"
 
@@ -373,10 +376,117 @@ def main() -> int:
     sys.path.insert(0, str(ROOT / "python"))
     import northstar_kernel as nk  # noqa: E402
 
-    assert nk.version() == "4.0.0" and nk.abi_version() == 4
+    assert nk.version() == "4.1.0" and nk.abi_version() == 4
     w_q8 = nk.quantize_q8_0(4, 64, _rand_f32(4 * 64, seed=99))
     y_q8 = nk.q8_matmul_fast(1, 4, 64, _rand_f32(64, seed=100), w_q8)
     assert len(y_q8) == 4 and all(math.isfinite(v) for v in y_q8)
+
+    # 7. C ABI v4.1 checks: v53 MoE Grouped SwiGLU + v54 Spec Tree-Attn & Exact Verifier
+    t0 = time.perf_counter()
+    M_m, D_m, FFN_m, E_m, K_m = 5, 19, 23, 4, 2
+    X_m = _rand_f32(M_m * D_m, seed=5301, scale=0.4)
+    Wr_m = _rand_f32(E_m * D_m, seed=5302, scale=0.4)
+    Wg_m = _rand_f32(E_m * FFN_m * D_m, seed=5303, scale=0.3)
+    Wu_m = _rand_f32(E_m * FFN_m * D_m, seed=5304, scale=0.3)
+    Wd_m = _rand_f32(E_m * D_m * FFN_m, seed=5305, scale=0.3)
+    Y_m = nk.moe_grouped_swiglu_fp32(M_m, D_m, FFN_m, E_m, K_m, X_m, Wr_m, Wg_m, Wu_m, Wd_m)
+    ref_m = [0.0] * (M_m * D_m)
+    for m in range(M_m):
+        logits = [sum(float(X_m[m * D_m + d]) * float(Wr_m[e * D_m + d]) for d in range(D_m)) for e in range(E_m)]
+        ml = max(logits)
+        ex = [math.exp(l - ml) for l in logits]
+        se = sum(ex)
+        probs = [v / se for v in ex]
+        top = sorted(range(E_m), key=lambda e: (-logits[e], e))[:K_m]
+        ws = sum(probs[e] for e in top)
+        for e in top:
+            w = probs[e] / ws
+            h_vec = []
+            for f in range(FFN_m):
+                g_v = sum(float(X_m[m * D_m + d]) * float(Wg_m[(e * FFN_m + f) * D_m + d]) for d in range(D_m))
+                u_v = sum(float(X_m[m * D_m + d]) * float(Wu_m[(e * FFN_m + f) * D_m + d]) for d in range(D_m))
+                h_vec.append((g_v / (1.0 + math.exp(-g_v))) * u_v)
+            for d in range(D_m):
+                acc = sum(h_vec[f] * float(Wd_m[(e * D_m + d) * FFN_m + f]) for f in range(FFN_m))
+                ref_m[m * D_m + d] += w * acc
+    moe_err, moe_fin = _max_abs_err(Y_m, ref_m)
+    assert moe_fin and moe_err < 1e-5, f"ns_moe_grouped_swiglu_fp32 err={moe_err}"
+    checks.append({
+        "symbol": "ns_moe_grouped_swiglu_fp32",
+        "shapes": ["M=5,D=19,FFN=23,E=4,top_k=2"],
+        "max_abs_err_vs_fp64": float(f"{moe_err:.3e}"),
+        "tolerance": 1e-5,
+        "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+        "passed": True,
+    })
+
+    t0 = time.perf_counter()
+    H_t, KVH_t, L_t, Kt_t, HD_t = 4, 2, 17, 7, 19
+    parents_t = [-1, 0, 0, 1, 1, 2, 3]
+    mask_t = [0] * (Kt_t * Kt_t)
+    for q in range(Kt_t):
+        cur = q
+        while cur >= 0:
+            mask_t[q * Kt_t + cur] = 1
+            cur = parents_t[cur]
+    Q_t = _rand_f32(H_t * Kt_t * HD_t, seed=5401, scale=0.5)
+    Kp_t = _rand_f32(KVH_t * L_t * HD_t, seed=5402, scale=0.5)
+    Vp_t = _rand_f32(KVH_t * L_t * HD_t, seed=5403, scale=0.5)
+    Kt_kv = _rand_f32(KVH_t * Kt_t * HD_t, seed=5404, scale=0.5)
+    Vt_kv = _rand_f32(KVH_t * Kt_t * HD_t, seed=5405, scale=0.5)
+    O_t = nk.spec_tree_attn_flash(H_t, KVH_t, L_t, Kt_t, HD_t, Q_t, Kp_t, Vp_t, Kt_kv, Vt_kv, mask_t)
+    ref_t = [0.0] * (H_t * Kt_t * HD_t)
+    sc_t = 1.0 / math.sqrt(float(HD_t))
+    for h in range(H_t):
+        kvh = h // (H_t // KVH_t)
+        for q in range(Kt_t):
+            qoff = (h * Kt_t + q) * HD_t
+            scores = []
+            vals = []
+            for j in range(L_t):
+                koff = (kvh * L_t + j) * HD_t
+                scores.append(sum(float(Q_t[qoff + d]) * float(Kp_t[koff + d]) for d in range(HD_t)) * sc_t)
+                vals.append([float(Vp_t[koff + d]) for d in range(HD_t)])
+            for k in range(Kt_t):
+                if mask_t[q * Kt_t + k]:
+                    koff = (kvh * Kt_t + k) * HD_t
+                    scores.append(sum(float(Q_t[qoff + d]) * float(Kt_kv[koff + d]) for d in range(HD_t)) * sc_t)
+                    vals.append([float(Vt_kv[koff + d]) for d in range(HD_t)])
+            ms = max(scores)
+            ws = [math.exp(s - ms) for s in scores]
+            sw = sum(ws)
+            for d in range(HD_t):
+                ref_t[qoff + d] = sum(ws[i] * vals[i][d] for i in range(len(ws))) / sw
+    tree_err, tree_fin = _max_abs_err(O_t, ref_t)
+    assert tree_fin and tree_err < 1e-5, f"ns_spec_tree_attn_flash err={tree_err}"
+    checks.append({
+        "symbol": "ns_spec_tree_attn_flash",
+        "shapes": ["H=4,KVH=2,L_kv=17,K_tree=7,HD=19"],
+        "max_abs_err_vs_fp64": float(f"{tree_err:.3e}"),
+        "tolerance": 1e-5,
+        "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+        "passed": True,
+    })
+
+    t0 = time.perf_counter()
+    V_t = 16
+    tok_ids = [1, 5, 8, 9, 2, 3, 11]
+    logits_t = [-1.0] * (Kt_t * V_t)
+    logits_t[0 * V_t + 5] = 10.0   # node 0 -> child 1 (tok 5)
+    logits_t[1 * V_t + 9] = 10.0   # node 1 -> child 3 (tok 9)
+    logits_t[3 * V_t + 11] = 10.0  # node 3 -> child 6 (tok 11)
+    logits_t[6 * V_t + 14] = 10.0  # node 6 -> bonus tok 14
+    acc_nodes, acc_toks = nk.verify_spec_tree_exact(Kt_t, V_t, parents_t, tok_ids, logits_t)
+    assert acc_nodes == [0, 1, 3, 6], f"Unexpected accepted nodes: {acc_nodes}"
+    assert acc_toks == [5, 9, 11, 14], f"Unexpected accepted tokens: {acc_toks}"
+    checks.append({
+        "symbol": "ns_verify_spec_tree_exact",
+        "shapes": ["K_tree=7,V=16 (depth-3 chain + bonus)"],
+        "max_abs_err_vs_fp64": 0.0,
+        "tolerance": 0.0,
+        "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+        "passed": True,
+    })
 
     report = {
         "kernel": "v42_cabi_v4_e2e",

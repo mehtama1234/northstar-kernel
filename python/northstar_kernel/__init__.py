@@ -229,6 +229,25 @@ def _load_library() -> tuple[Path, ctypes.CDLL]:
     ]
     cdll.ns_streaming_sink_attn_step.restype = None
 
+    cdll.ns_moe_grouped_swiglu_fp32.argtypes = [
+        ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        _FLOAT_PTR, _FLOAT_PTR, _FLOAT_PTR, _FLOAT_PTR, _FLOAT_PTR, _FLOAT_PTR,
+    ]
+    cdll.ns_moe_grouped_swiglu_fp32.restype = None
+
+    cdll.ns_spec_tree_attn_flash.argtypes = [
+        ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        _FLOAT_PTR, _FLOAT_PTR, _FLOAT_PTR, _FLOAT_PTR, _FLOAT_PTR, _U8_PTR, _FLOAT_PTR,
+    ]
+    cdll.ns_spec_tree_attn_flash.restype = None
+
+    cdll.ns_verify_spec_tree_exact.argtypes = [
+        ctypes.c_int, ctypes.c_int,
+        _INT_PTR, _INT_PTR, _FLOAT_PTR,
+        _INT_PTR, _INT_PTR, _INT_PTR, _INT_PTR,
+    ]
+    cdll.ns_verify_spec_tree_exact.restype = None
+
     return path, cdll
 
 
@@ -753,6 +772,88 @@ def avx2_topk_topp_sample(
     )
 
 
+def moe_grouped_swiglu_fp32(
+    M: int,
+    D: int,
+    FFN: int,
+    E: int,
+    top_k: int,
+    X: FloatBuffer,
+    W_router: FloatBuffer,
+    W_gate_all: FloatBuffer,
+    W_up_all: FloatBuffer,
+    W_down_all: FloatBuffer,
+) -> array:
+    """Run v53 AVX2+FMA+OpenMP Top-K Sparse-Dense MoE Grouped SwiGLU (FP32 weights)."""
+    x_ptr, _xk = _as_f32_ptr(X, expected_len=M * D, name="X")
+    wr_ptr, _wrk = _as_f32_ptr(W_router, expected_len=E * D, name="W_router")
+    wg_ptr, _wgk = _as_f32_ptr(W_gate_all, expected_len=E * FFN * D, name="W_gate_all")
+    wu_ptr, _wuk = _as_f32_ptr(W_up_all, expected_len=E * FFN * D, name="W_up_all")
+    wd_ptr, _wdk = _as_f32_ptr(W_down_all, expected_len=E * D * FFN, name="W_down_all")
+    out = array("f", [0.0]) * (M * D)
+    out_ptr = ctypes.cast(out.buffer_info()[0], _FLOAT_PTR)
+    lib.ns_moe_grouped_swiglu_fp32(M, D, FFN, E, top_k, x_ptr, wr_ptr, wg_ptr, wu_ptr, wd_ptr, out_ptr)
+    return out
+
+
+def spec_tree_attn_flash(
+    H: int,
+    KVH: int,
+    L_kv: int,
+    K_tree: int,
+    HD: int,
+    Q: FloatBuffer,
+    K_prefix: FloatBuffer,
+    V_prefix: FloatBuffer,
+    K_tree_kv: FloatBuffer,
+    V_tree_kv: FloatBuffer,
+    ancestor_mask: Union[bytes, bytearray, array, list, tuple],
+) -> array:
+    """Run v54 AVX2+FMA+OpenMP Flash-style Online-Softmax Speculative Tree-Attention."""
+    q_ptr, _qk = _as_f32_ptr(Q, expected_len=H * K_tree * HD, name="Q")
+    kp_ptr, _kpk = _as_f32_ptr(K_prefix, expected_len=KVH * L_kv * HD, name="K_prefix") if L_kv > 0 else (ctypes.cast(0, _FLOAT_PTR), None)
+    vp_ptr, _vpk = _as_f32_ptr(V_prefix, expected_len=KVH * L_kv * HD, name="V_prefix") if L_kv > 0 else (ctypes.cast(0, _FLOAT_PTR), None)
+    kt_ptr, _ktk = _as_f32_ptr(K_tree_kv, expected_len=KVH * K_tree * HD, name="K_tree_kv")
+    vt_ptr, _vtk = _as_f32_ptr(V_tree_kv, expected_len=KVH * K_tree * HD, name="V_tree_kv")
+    mask_arr = ancestor_mask if isinstance(ancestor_mask, array) and ancestor_mask.typecode == "B" else array("B", ancestor_mask)
+    if len(mask_arr) != K_tree * K_tree:
+        raise ValueError(f"ancestor_mask length {len(mask_arr)} != K_tree*K_tree ({K_tree * K_tree})")
+    mask_ptr = ctypes.cast(mask_arr.buffer_info()[0], ctypes.POINTER(ctypes.c_uint8))
+    out = array("f", [0.0]) * (H * K_tree * HD)
+    out_ptr = ctypes.cast(out.buffer_info()[0], _FLOAT_PTR)
+    lib.ns_spec_tree_attn_flash(H, KVH, L_kv, K_tree, HD, q_ptr, kp_ptr, vp_ptr, kt_ptr, vt_ptr, mask_ptr, out_ptr)
+    return out
+
+
+def verify_spec_tree_exact(
+    K_tree: int,
+    V: int,
+    parent: IntBuffer,
+    token_id: IntBuffer,
+    target_logits: FloatBuffer,
+) -> tuple[list[int], list[int]]:
+    """Run v54 exact greedy longest-accepted-prefix speculative tree verifier."""
+    p_ptr, _pn, _pk = _as_i32_ptr(parent, name="parent")
+    t_ptr, _tn, _tk = _as_i32_ptr(token_id, name="token_id")
+    l_ptr, _lk = _as_f32_ptr(target_logits, expected_len=K_tree * V, name="target_logits")
+    nodes_buf = array("i", [0]) * K_tree
+    toks_buf = array("i", [0]) * (K_tree + 1)
+    n_nodes = ctypes.c_int(0)
+    n_toks = ctypes.c_int(0)
+    lib.ns_verify_spec_tree_exact(
+        K_tree,
+        V,
+        p_ptr,
+        t_ptr,
+        l_ptr,
+        ctypes.cast(nodes_buf.buffer_info()[0], _INT_PTR),
+        ctypes.cast(toks_buf.buffer_info()[0], _INT_PTR),
+        ctypes.byref(n_nodes),
+        ctypes.byref(n_toks),
+    )
+    return list(nodes_buf[: n_nodes.value]), list(toks_buf[: n_toks.value])
+
+
 __all__ = [
     "Q8_BLOCK_SIZE",
     "Q8_BLOCK_BYTES",
@@ -780,4 +881,7 @@ __all__ = [
     "bitnet_ternary_matmul",
     "mamba2_step_decode",
     "avx2_topk_topp_sample",
+    "moe_grouped_swiglu_fp32",
+    "spec_tree_attn_flash",
+    "verify_spec_tree_exact",
 ]

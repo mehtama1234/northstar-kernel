@@ -78,6 +78,8 @@ OPTIONAL_SPECS: list[tuple[str, str, str, list[str]]] = [
     ("v50", "v49-v50", "v50_avx2_conv2d_ds", ["v50_conv2d_4t.json"]),
     ("v51", "v51-v52", "v51_flash_cross_attn", ["v51_cross_attn_4t.json"]),
     ("v52", "v51-v52", "v52_multimodal_vlm_e2e", ["v52_multimodal_4t.json"]),
+    ("v53", "v53-v54", "v53_moe_grouped_gemm", ["v53_moe_grouped_leaderboard.json"]),
+    ("v54", "v53-v54", "v54_spec_tree_attn", ["v54_spec_tree_attn_leaderboard.json"]),
 ]
 
 OPTIONAL_FILES = [spec[3][0] for spec in OPTIONAL_SPECS]
@@ -473,6 +475,20 @@ def extract_optional_milestone_rows(
                     f"v50+v51+v43+v22 E2E (q={item.get('seq_q', 0)}, {item.get('vis_tokens', 196)} vis tok) · "
                     f"{fmt_num(item.get('speedup_vs_ref'), 2)}x vs FP64 ref · "
                     f"greedy tok {item.get('avx_greedy_token', -1)} ({'exact' if item.get('greedy_exact') else 'mismatch'})"
+                )
+            elif milestone == "v53" and item.get("precision") is not None:
+                notes = (
+                    f"E={item.get('E', 0)} top-{item.get('top_k', 2)} M={item.get('M', 0)} D={item.get('D', 0)} [{item.get('precision')}] · "
+                    f"{fmt_num(item.get('gflops'), 2)} GF/s · "
+                    f"{fmt_num(item.get('speedup_vs_naive'), 2)}x vs naive · "
+                    f"{fmt_num(item.get('compression_vs_fp32'), 2)}x comp"
+                )
+            elif milestone == "v54" and item.get("K_tree") is not None:
+                notes = (
+                    f"L_kv={item.get('L_kv', 0)} K_tree={item.get('K_tree', 0)} H={item.get('H', 16)}/{item.get('KVH', 4)} · "
+                    f"{fmt_num(item.get('gflops'), 2)} GF/s · "
+                    f"{fmt_num(item.get('speedup_vs_scalar'), 2)}x vs scalar · "
+                    f"O(1) tile {fmt_num(item.get('score_ram_reduction_x'), 0)}x RAM cut"
                 )
             elif milestone == "v28" and "gcc_ms" in item and "clang_ms" in item:
                 notes = (
@@ -1294,6 +1310,7 @@ def build_payload() -> dict[str, Any]:
         "has_v47_v48": "v47-v48" in present_cats,
         "has_v49_v50": "v49-v50" in present_cats,
         "has_v51_v52": "v51-v52" in present_cats,
+        "has_v53_v54": "v53-v54" in present_cats,
         "inventory": inventory,
     }
 
@@ -1568,7 +1585,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <section class="panel" aria-label="Filterable Kernel Leaderboard">
     <div class="panel-head">
       <div>
-        <h2 class="panel-title">Verified Kernel Milestone Leaderboard (v0–v52)</h2>
+        <h2 class="panel-title">Verified Kernel Milestone Leaderboard (v0–v54)</h2>
         <p class="panel-sub" id="row-count-label">Loading verified rows…</p>
       </div>
       <div class="tabs" id="cat-tabs">
@@ -1708,6 +1725,7 @@ const DATA = __DASHBOARD_DATA__;
     [DATA.has_v47_v48, "v47-v48", "v47–v48 Spectral-FFT/Serving"],
     [DATA.has_v49_v50, "v49-v50", "v49–v50 SpMM-GNN/Conv2D"],
     [DATA.has_v51_v52, "v51-v52", "v51–v52 Flash-CrossAttn/Multimodal-VLM"],
+    [DATA.has_v53_v54, "v53-v54", "v53–v54 MoE-Grouped/Spec-TreeAttn"],
   ];
   optTabs.forEach(([enabled, cat, label]) => {
     if (!enabled) return;

@@ -287,7 +287,7 @@ def test_version_and_threads() -> None:
     ver = nk.version()
     abi = nk.abi_version()
     threads = nk.num_threads()
-    assert ver == "4.0.0", f"Expected version 4.0.0, got {ver!r}"
+    assert ver == "4.1.0", f"Expected version 4.1.0, got {ver!r}"
     assert abi == 4, f"Expected ABI version 4, got {abi!r}"
     assert threads >= 1, f"Expected >= 1 OpenMP thread, got {threads}"
     print(f"[PASS] ns_version={ver}, ns_abi_version={abi}, ns_num_threads={threads}, lib={nk.lib_path()}")

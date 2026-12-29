@@ -15,6 +15,8 @@
 #include "../kernels/v39_fp16_bf16_f16c.hpp"
 #include "../kernels/v40_awq_int4_g128.hpp"
 #include "../kernels/v41_streaming_sink_attn.hpp"
+#include "../kernels/v53_moe_grouped_gemm.hpp"
+#include "../kernels/v54_spec_tree_attn.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -26,7 +28,7 @@
 extern "C" {
 
 NS_API const char* ns_version(void) {
-    return "4.0.0";
+    return "4.1.0";
 }
 
 NS_API int ns_abi_version(void) {
@@ -374,6 +376,90 @@ NS_API void ns_streaming_sink_attn_step(
         num_heads, num_kv_heads, head_dim, n_sinks, window_size, stream_pos,
         Q_new, K_new, V_new, K_cache, V_cache, Out, rope_theta, apply_rope != 0
     );
+}
+
+// ============================================================================
+// C ABI v4.1 Additions (v21.0.0): v53 MoE Grouped SwiGLU & v54 Spec Tree-Attn
+// ============================================================================
+
+NS_API void ns_moe_grouped_swiglu_fp32(
+    int M, int D, int FFN, int E, int top_k,
+    const float* X,
+    const float* W_router,
+    const float* W_gate_all,
+    const float* W_up_all,
+    const float* W_down_all,
+    float* Y_out
+) {
+    if (M <= 0 || D <= 0 || FFN <= 0 || E <= 0 || top_k <= 0 || top_k > E ||
+        !X || !W_router || !W_gate_all || !W_up_all || !W_down_all || !Y_out) {
+        return;
+    }
+    std::vector<const float*> wg(static_cast<size_t>(E));
+    std::vector<const float*> wu(static_cast<size_t>(E));
+    std::vector<const float*> wd(static_cast<size_t>(E));
+    const size_t stride_gu = static_cast<size_t>(FFN) * D;
+    const size_t stride_dn = static_cast<size_t>(D) * FFN;
+    for (int e = 0; e < E; ++e) {
+        wg[static_cast<size_t>(e)] = W_gate_all + static_cast<size_t>(e) * stride_gu;
+        wu[static_cast<size_t>(e)] = W_up_all   + static_cast<size_t>(e) * stride_gu;
+        wd[static_cast<size_t>(e)] = W_down_all + static_cast<size_t>(e) * stride_dn;
+    }
+    northstar::kernels::v53::MoeGroupedWorkspace ws;
+    northstar::kernels::v53::moe_grouped_swiglu_fp32_avx2_omp(
+        M, D, FFN, E, top_k, X, W_router, wg, wu, wd, Y_out, ws
+    );
+}
+
+NS_API void ns_spec_tree_attn_flash(
+    int H, int KVH, int L_kv, int K_tree, int HD,
+    const float* Q,
+    const float* K_prefix,
+    const float* V_prefix,
+    const float* K_tree_kv,
+    const float* V_tree_kv,
+    const uint8_t* ancestor_mask,
+    float* O
+) {
+    if (H <= 0 || KVH <= 0 || (H % KVH) != 0 || L_kv < 0 || K_tree <= 0 || HD <= 0 ||
+        !Q || !K_tree_kv || !V_tree_kv || !ancestor_mask || !O) {
+        return;
+    }
+    if (L_kv > 0 && (!K_prefix || !V_prefix)) {
+        return;
+    }
+    northstar::kernels::v54::spec_tree_attn_flash_mask_avx2_omp(
+        H, KVH, L_kv, K_tree, HD,
+        Q, K_prefix, V_prefix, K_tree_kv, V_tree_kv, ancestor_mask, O
+    );
+}
+
+NS_API void ns_verify_spec_tree_exact(
+    int K_tree, int V,
+    const int* parent,
+    const int* token_id,
+    const float* target_logits,
+    int* accepted_nodes_out,
+    int* accepted_tokens_out,
+    int* out_num_nodes,
+    int* out_num_tokens
+) {
+    if (out_num_nodes) *out_num_nodes = 0;
+    if (out_num_tokens) *out_num_tokens = 0;
+    if (K_tree <= 0 || V <= 0 || !parent || !token_id || !target_logits) {
+        return;
+    }
+    auto res = northstar::kernels::v54::verify_spec_tree_exact_avx2(
+        K_tree, V, parent, token_id, target_logits
+    );
+    if (accepted_nodes_out && !res.accepted_nodes.empty()) {
+        std::memcpy(accepted_nodes_out, res.accepted_nodes.data(), res.accepted_nodes.size() * sizeof(int));
+    }
+    if (accepted_tokens_out && !res.accepted_tokens.empty()) {
+        std::memcpy(accepted_tokens_out, res.accepted_tokens.data(), res.accepted_tokens.size() * sizeof(int));
+    }
+    if (out_num_nodes) *out_num_nodes = static_cast<int>(res.accepted_nodes.size());
+    if (out_num_tokens) *out_num_tokens = static_cast<int>(res.accepted_tokens.size());
 }
 
 } // extern "C"

@@ -4,24 +4,25 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-echo "=== [Gate 1/12] Oracle SHA-256 Lock ==="
+echo "=== [Gate 1/12] Oracle SHA-256 Lock (v1 + v21) ==="
 sha256sum -c oracle/ORACLE.sha256
+sha256sum -c oracle/ORACLE_V21.sha256
 
 echo "=== [Gate 2/12] Adversarial Oracle Unit Tests ==="
 g++ -O3 -std=c++20 oracle/test_oracle.cpp -o oracle/test_oracle
 ./oracle/test_oracle
 
-echo "=== [Gate 3/12] Build libnorthstar_kernel.so (C ABI v4.0) & Verify Zero-Dep Python SDK ==="
+echo "=== [Gate 3/12] Build libnorthstar_kernel.so (C ABI v4.1) & Verify Zero-Dep Python SDK ==="
 mkdir -p lib
-g++ -O3 -march=native -mf16c -mfma -fopenmp -fPIC -shared -std=c++20 -Wall -Wextra -Werror \
+g++ -O3 -march=native -mavx2 -mf16c -mfma -fopenmp -fPIC -shared -std=c++20 -Wall -Wextra -Werror \
     src/northstar_c_api.cpp -o lib/libnorthstar_kernel.so
 PYTHONPATH="$ROOT/python" python3 python/tests/test_python_bindings.py
 
-echo "=== [Gate 4/12] v42 Unified C ABI v4.0 End-to-End Test (ctypes vs FP64) ==="
+echo "=== [Gate 4/12] v42 Unified C ABI v4.1 End-to-End Test (ctypes vs FP64) ==="
 python3 tests/test_cabi_v4.py
 
 echo "=== [Gate 5/12] Unified Python CLI (info + verify) & pyproject.toml ==="
-python3 -c "import tomllib; p = tomllib.load(open('pyproject.toml', 'rb'))['project']; assert p['name'] == 'northstar-kernel' and p['version'] == '20.0.0'; print(f'  [OK] pyproject.toml ({p[\"name\"]} {p[\"version\"]})')"
+python3 -c "import tomllib; p = tomllib.load(open('pyproject.toml', 'rb'))['project']; assert p['name'] == 'northstar-kernel' and p['version'] == '21.0.0'; print(f'  [OK] pyproject.toml ({p[\"name\"]} {p[\"version\"]})')"
 PYTHONPATH="$ROOT/python" python3 -m northstar_kernel.cli info
 PYTHONPATH="$ROOT/python" python3 -m northstar_kernel.cli verify
 
@@ -97,10 +98,20 @@ g++ -O3 -march=native -mf16c -mfma -fopenmp -std=c++20 -Wall -Wextra -Werror \
 OMP_WAIT_POLICY=PASSIVE OMP_NUM_THREADS=4 \
     /tmp/bench_v52_multimodal results/v52_multimodal_4t.json
 
-echo "=== [Gate 9/12] 24-Kernel ASan + UBSan Edge-Case Memory-Safety Audit (incl. v51 Flash Cross-Attn & v52 Multimodal VLM) ==="
+g++ -O3 -march=native -mavx2 -mfma -fopenmp -std=c++20 -Wall -Wextra -Werror \
+    scripts/bench_v53_moe_grouped.cpp -o /tmp/bench_v53_moe_grouped
+OMP_WAIT_POLICY=PASSIVE OMP_NUM_THREADS=4 \
+    /tmp/bench_v53_moe_grouped results/v53_moe_grouped_leaderboard.json
+
+g++ -O3 -march=native -mavx2 -mfma -fopenmp -std=c++20 -Wall -Wextra -Werror \
+    scripts/bench_v54_spec_tree_attn.cpp -o /tmp/bench_v54_spec_tree_attn
+OMP_WAIT_POLICY=PASSIVE OMP_NUM_THREADS=4 \
+    /tmp/bench_v54_spec_tree_attn results/v54_spec_tree_attn_leaderboard.json
+
+echo "=== [Gate 9/12] 26-Kernel ASan + UBSan Edge-Case Memory-Safety Audit (incl. v53 MoE Grouped & v54 Spec Tree-Attn) ==="
 python3 scripts/run_asan_ubsan_audit.py
 
-echo "=== [Gate 10/12] Verify All 49 JSON Leaderboards ==="
+echo "=== [Gate 10/12] Verify All 51 JSON Leaderboards ==="
 for f in results/leaderboard_1t.json results/leaderboard_4t.json results/leaderboard_v4_4t.json \
          results/leaderboard_v5_4t.json results/leaderboard_attn_4t.json \
          results/leaderboard_llama3_layer_4t.json results/leaderboard_v7_paged_kv_4t.json \
@@ -124,20 +135,21 @@ for f in results/leaderboard_1t.json results/leaderboard_4t.json results/leaderb
          results/v45_q2_g64_4t.json results/v46_multilayer_e2e_4t.json \
          results/v47_fft_4t.json results/v48_serving_4t.json \
          results/v49_spmm_4t.json results/v50_conv2d_4t.json \
-         results/v51_cross_attn_4t.json results/v52_multimodal_4t.json; do
+         results/v51_cross_attn_4t.json results/v52_multimodal_4t.json \
+         results/v53_moe_grouped_leaderboard.json results/v54_spec_tree_attn_leaderboard.json; do
     python3 -m json.tool "$f" > /dev/null
     echo "  [OK] $f"
 done
 
-echo "=== [Gate 11/12] Sign Silicon Receipt (v20.0.0) & Build Zero-CDN Interactive Dashboard ==="
+echo "=== [Gate 11/12] Sign Silicon Receipt (v21.0.0) & Build Zero-CDN Interactive Dashboard ==="
 python3 scripts/generate_receipt.py
 python3 scripts/build_dashboard.py
 python3 -c "
 html = open('site/index.html', encoding='utf-8').read()
 assert len(html) > 50000, 'Dashboard too small'
 assert '<script src=\"http' not in html and '<link rel=\"stylesheet\" href=\"http' not in html, 'External CDN found!'
-assert 'v0–v52' in html, 'Dashboard missing v0–v52 heading!'
-print(f'  [OK] site/index.html ({len(html)} bytes, zero external CDNs, v0-v52)')
+assert 'v0–v54' in html, 'Dashboard missing v0–v54 heading!'
+print(f'  [OK] site/index.html ({len(html)} bytes, zero external CDNs, v0-v54)')
 "
 
 echo "=== [Gate 12/12] Verify Signed Silicon Receipt SHA-256 ==="
@@ -149,8 +161,8 @@ claimed = d['receipt_sha256']
 payload = {k: v for k, v in d.items() if k != 'receipt_sha256'}
 actual = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 assert actual == claimed, f'Mismatch: {actual} != {claimed}'
-assert len(d['pinned_artifacts_sha256']) == 88, f'Expected 88 pinned artifacts, got {len(d[\"pinned_artifacts_sha256\"])}'
-print(f'  [OK] {p} ({d[\"schema\"]}, release={d[\"release\"]}, pinned={len(d[\"pinned_artifacts_sha256\"])}/88, sha256={claimed[:16]}...)')
+assert len(d['pinned_artifacts_sha256']) == 94, f'Expected 94 pinned artifacts, got {len(d[\"pinned_artifacts_sha256\"])}'
+print(f'  [OK] {p} ({d[\"schema\"]}, release={d[\"release\"]}, pinned={len(d[\"pinned_artifacts_sha256\"])}/94, sha256={claimed[:16]}...)')
 "
 
-echo "=== ALL 12 NORTHSTAR-KERNEL v20.0.0 GATES PASSED ==="
+echo "=== ALL 12 NORTHSTAR-KERNEL v21.0.0 GATES PASSED ==="

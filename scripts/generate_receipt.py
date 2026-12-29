@@ -32,6 +32,10 @@ NEW_PINNED_ARTIFACTS = [
     "kernels/v50_avx2_conv2d.hpp",
     "kernels/v51_flash_cross_attn.hpp",
     "kernels/v52_multimodal_vlm_e2e.hpp",
+    "kernels/v53_moe_grouped_gemm.hpp",
+    "kernels/v54_spec_tree_attn.hpp",
+    "oracle/oracle_speculative_moe.hpp",
+    "oracle/ORACLE_V21.sha256",
     "bench/bench_v39_fp16_bf16.cpp",
     "bench/bench_v40_awq_int4.cpp",
     "bench/bench_v41_streaming_attn.cpp",
@@ -45,6 +49,8 @@ NEW_PINNED_ARTIFACTS = [
     "bench/bench_v50_conv2d.cpp",
     "bench/bench_v51_cross_attn.cpp",
     "bench/bench_v52_multimodal.cpp",
+    "scripts/bench_v53_moe_grouped.cpp",
+    "scripts/bench_v54_spec_tree_attn.cpp",
     "src/northstar_c_api.h",
     "src/northstar_c_api.cpp",
     "tests/test_cabi_v4.py",
@@ -83,10 +89,12 @@ def main() -> int:
     v50 = load_json("results/v50_conv2d_4t.json")
     v51 = load_json("results/v51_cross_attn_4t.json")
     v52 = load_json("results/v52_multimodal_4t.json")
+    v53 = load_json("results/v53_moe_grouped_leaderboard.json")
+    v54 = load_json("results/v54_spec_tree_attn_leaderboard.json")
 
     # Update schema & release
-    receipt["schema"] = "northstar_silicon_receipt.v20"
-    receipt["release"] = "v20.0.0"
+    receipt["schema"] = "northstar_silicon_receipt.v21"
+    receipt["release"] = "v21.0.0"
     receipt["generated_at_utc"] = datetime.now(timezone.utc).isoformat()
 
     # Recompute all pinned artifact SHA-256 hashes from disk
@@ -153,6 +161,9 @@ def main() -> int:
     v50_sum = v50["summary"]
     v51_sum = v51["summary"]
     v52_sum = v52["summary"]
+    v53_sum = v53["summary"]
+    v54_sum = v54["summary"]
+    v54_ar  = v54["ar_equivalence_audit"]
 
     v37_sum = v37["summary"]
     v37_str = (
@@ -193,6 +204,9 @@ def main() -> int:
     vs["v52_multimodal_vlm_exact_greedy_all"] = (
         int(v52.get("exact_greedy_matches", 0)) == int(v52.get("total_workloads", 3))
     )
+    vs["v53_moe_grouped_gemm_verified"] = bool(v53.get("all_verified", False))
+    vs["v54_spec_tree_attn_verified"] = bool(v54.get("all_verified", False))
+    vs["v54_spec_tree_bit_exact_ar"] = bool(v54_ar.get("bit_exact_100pct", False))
     vs["asan_ubsan_16kernel_zero_errors"] = (
         bool(v37.get("all_passed", False)) and int(v37_sum["kernels_audited"]) >= 16
     )
@@ -207,6 +221,9 @@ def main() -> int:
     )
     vs["asan_ubsan_24kernel_zero_errors"] = (
         bool(v37.get("all_passed", False)) and int(v37_sum["kernels_audited"]) >= 24
+    )
+    vs["asan_ubsan_26kernel_zero_errors"] = (
+        bool(v37.get("all_passed", False)) and int(v37_sum["kernels_audited"]) >= 26
     )
     receipt["verification_status"] = vs
 
@@ -312,6 +329,22 @@ def main() -> int:
         "v52_multimodal_min_speedup_vs_ref": round(float(v52_sum["min_speedup_vs_ref"]), 2),
         "v52_multimodal_exact_greedy_tokens": f"{v52['exact_greedy_matches']}/{v52['total_workloads']} (100%)",
         "v52_multimodal_worst_logit_err_vs_fp64": float(f"{float(v52['worst_logit_max_abs_err']):.3e}"),
+        "v37_asan_ubsan_kernels_passed": v37_str,
+    }
+
+    receipt["v21_0_0_highlights_4t"] = {
+        "v53_moe_grouped_peak_gflops": round(float(v53_sum["peak_gflops"]), 2),
+        "v53_moe_grouped_peak_gflops_int4": round(float(v53_sum["peak_gflops_int4"]), 2),
+        "v53_moe_grouped_peak_gflops_fp32": round(float(v53_sum["peak_gflops_fp32"]), 2),
+        "v53_moe_grouped_peak_gflops_fp8": round(float(v53_sum["peak_gflops_fp8"]), 2),
+        "v53_moe_grouped_max_speedup_vs_naive": round(float(v53_sum["max_speedup_vs_naive"]), 2),
+        "v53_moe_grouped_worst_err_vs_fp64": float(f"{float(v53['worst_max_abs_err']):.3e}"),
+        "v54_spec_tree_attn_peak_gflops": round(float(v54_sum["peak_gflops"]), 2),
+        "v54_spec_tree_attn_max_speedup_vs_scalar": round(float(v54_sum["max_speedup_vs_scalar"]), 2),
+        "v54_spec_tree_attn_min_speedup_vs_scalar": round(float(v54_sum["min_speedup_vs_scalar"]), 2),
+        "v54_spec_tree_attn_max_ram_reduction_x": round(float(v54_sum["max_score_ram_reduction_x"]), 1),
+        "v54_spec_tree_attn_worst_err_vs_fp64": float(f"{float(v54['worst_max_abs_err']):.3e}"),
+        "v54_spec_tree_ar_bit_exact_trees": f"{v54_ar['trees_bit_exact']}/{v54_ar['trees_tested']} (100%)",
         "v37_asan_ubsan_kernels_passed": v37_str,
     }
 

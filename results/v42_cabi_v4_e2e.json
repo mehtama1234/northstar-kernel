@@ -1,10 +1,10 @@
 {
   "kernel": "v42_cabi_v4_e2e",
   "library_path": "/home/antigravity/northstar-kernel/lib/libnorthstar_kernel.so",
-  "ns_version": "4.0.0",
+  "ns_version": "4.1.0",
   "ns_abi_version": 4,
   "omp_threads": 4,
-  "exported_symbols_count": 22,
+  "exported_symbols_count": 25,
   "exported_symbols": [
     "ns_version",
     "ns_abi_version",
@@ -27,7 +27,10 @@
     "ns_bf16_matmul",
     "ns_pack_awq_int4_g128",
     "ns_awq_int4_g128_matmul",
-    "ns_streaming_sink_attn_step"
+    "ns_streaming_sink_attn_step",
+    "ns_moe_grouped_swiglu_fp32",
+    "ns_spec_tree_attn_flash",
+    "ns_verify_spec_tree_exact"
   ],
   "v3_backwards_compatible": true,
   "all_passed": true,
@@ -40,7 +43,7 @@
       ],
       "max_abs_err_vs_fp64": 1.006e-06,
       "tolerance": 1e-05,
-      "elapsed_ms": 27.496,
+      "elapsed_ms": 14.247,
       "passed": true
     },
     {
@@ -51,7 +54,7 @@
       ],
       "max_abs_err_vs_fp64": 6.752e-07,
       "tolerance": 1e-05,
-      "elapsed_ms": 30.616,
+      "elapsed_ms": 13.87,
       "passed": true
     },
     {
@@ -62,7 +65,7 @@
       ],
       "max_abs_err_vs_fp64": 8.445e-07,
       "tolerance": 0.0001,
-      "elapsed_ms": 48.081,
+      "elapsed_ms": 21.857,
       "passed": true
     },
     {
@@ -72,9 +75,39 @@
       ],
       "max_abs_err_vs_fp64": 6.268e-08,
       "tolerance": 1e-05,
-      "elapsed_ms": 173.848,
+      "elapsed_ms": 158.845,
+      "passed": true
+    },
+    {
+      "symbol": "ns_moe_grouped_swiglu_fp32",
+      "shapes": [
+        "M=5,D=19,FFN=23,E=4,top_k=2"
+      ],
+      "max_abs_err_vs_fp64": 3.91e-09,
+      "tolerance": 1e-05,
+      "elapsed_ms": 6.827,
+      "passed": true
+    },
+    {
+      "symbol": "ns_spec_tree_attn_flash",
+      "shapes": [
+        "H=4,KVH=2,L_kv=17,K_tree=7,HD=19"
+      ],
+      "max_abs_err_vs_fp64": 3.127e-08,
+      "tolerance": 1e-05,
+      "elapsed_ms": 7.936,
+      "passed": true
+    },
+    {
+      "symbol": "ns_verify_spec_tree_exact",
+      "shapes": [
+        "K_tree=7,V=16 (depth-3 chain + bonus)"
+      ],
+      "max_abs_err_vs_fp64": 0.0,
+      "tolerance": 0.0,
+      "elapsed_ms": 0.091,
       "passed": true
     }
   ],
-  "generated_at_utc": "2026-12-29T18:59:04.553064+00:00"
+  "generated_at_utc": "2026-12-29T22:33:26.299541+00:00"
 }
