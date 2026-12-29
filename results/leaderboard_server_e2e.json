@@ -1,6 +1,6 @@
 {
   "schema": "northstar_server_e2e_leaderboard.v1",
-  "generated_at_utc": "2026-12-29T02:49:07.269249+00:00",
+  "generated_at_utc": "2026-12-29T16:23:20.218091+00:00",
   "server_version": "4.0.0",
   "silicon_class": "x86_64_avx2_fma_4core_cpu",
   "measured_on_silicon": true,
@@ -17,28 +17,28 @@
   "silicon_receipt_live_verification": {
     "verified": true,
     "receipt_path": "results/silicon_receipt_x86_avx2.json",
-    "file_sha256": "c282edb2c4699508cebf035d15099b036431c1a933503926a5225806ab7d7083",
+    "file_sha256": "e5f63d3c2f0d665851dce1b27264adadc398beeb95db01a50697e3203b69e1ff",
     "receipt_sha256_match": true,
-    "computed_receipt_sha256": "fd942854b670a56f3a21f1376078bb0f444fcb35d150f6af6ded899051109867",
-    "pinned_artifacts_total": 72,
-    "pinned_artifacts_matched": 72,
+    "computed_receipt_sha256": "619690acd23ea4c188cbad0f3f34f31a0490709e3e2fe5a04037ad0bcc4fa8d6",
+    "pinned_artifacts_total": 76,
+    "pinned_artifacts_matched": 76,
     "mismatched_artifacts": [],
-    "verified_at_utc": "2026-12-29T02:49:07.122205+00:00"
+    "verified_at_utc": "2026-12-29T16:23:20.037509+00:00"
   },
   "non_streaming_verified": {
     "northstar-q8-avx2": {
       "completion_tokens": 8,
-      "kernel_ms": 5.554,
-      "ttft_ms": 1.3045,
-      "itl_ms": 0.6581,
-      "tok_per_sec": 1351.79
+      "kernel_ms": 5.6716,
+      "ttft_ms": 1.4746,
+      "itl_ms": 0.6516,
+      "tok_per_sec": 1324.24
     },
     "northstar-q4-avx2": {
       "completion_tokens": 8,
-      "kernel_ms": 5.7351,
-      "ttft_ms": 0.9793,
-      "itl_ms": 0.7167,
-      "tok_per_sec": 1332.72
+      "kernel_ms": 4.3631,
+      "ttft_ms": 0.9922,
+      "itl_ms": 0.5088,
+      "tok_per_sec": 1754.5
     }
   },
   "streaming_sse_benchmark_5req_16tok": {
@@ -46,54 +46,54 @@
       "num_requests": 5,
       "max_tokens_per_request": 16,
       "total_tokens_streamed": 80,
-      "mean_e2e_ttft_ms": 2.3974,
-      "median_e2e_ttft_ms": 2.3228,
-      "mean_e2e_itl_ms": 0.6608,
-      "median_e2e_itl_ms": 0.638,
-      "mean_e2e_tok_per_sec": 1326.69,
-      "peak_e2e_tok_per_sec": 1585.4,
-      "mean_kernel_ms_per_req": 8.7693,
-      "mean_kernel_ms_per_tok": 0.5481,
+      "mean_e2e_ttft_ms": 2.8668,
+      "median_e2e_ttft_ms": 2.901,
+      "mean_e2e_itl_ms": 0.7705,
+      "median_e2e_itl_ms": 0.7505,
+      "mean_e2e_tok_per_sec": 1111.36,
+      "peak_e2e_tok_per_sec": 1248.73,
+      "mean_kernel_ms_per_req": 10.2613,
+      "mean_kernel_ms_per_tok": 0.6413,
       "requests": [
         {
           "request_index": 0,
-          "client_e2e_ttft_ms": 2.904,
-          "client_e2e_itl_ms": 0.8731,
-          "client_e2e_tok_per_sec": 997.77,
-          "server_kernel_ms": 11.986,
-          "server_tok_per_sec": 1127.82
+          "client_e2e_ttft_ms": 2.8075,
+          "client_e2e_itl_ms": 0.6443,
+          "client_e2e_tok_per_sec": 1248.73,
+          "server_kernel_ms": 8.9334,
+          "server_tok_per_sec": 1479.75
         },
         {
           "request_index": 1,
-          "client_e2e_ttft_ms": 2.2565,
-          "client_e2e_itl_ms": 0.638,
-          "client_e2e_tok_per_sec": 1348.47,
-          "server_kernel_ms": 8.1532,
-          "server_tok_per_sec": 1584.41
+          "client_e2e_ttft_ms": 2.5402,
+          "client_e2e_itl_ms": 0.9187,
+          "client_e2e_tok_per_sec": 978.04,
+          "server_kernel_ms": 11.7719,
+          "server_tok_per_sec": 1091.81
         },
         {
           "request_index": 2,
-          "client_e2e_ttft_ms": 2.1805,
-          "client_e2e_itl_ms": 0.5251,
-          "client_e2e_tok_per_sec": 1585.4,
-          "server_kernel_ms": 6.7714,
-          "server_tok_per_sec": 1861.27
+          "client_e2e_ttft_ms": 3.0421,
+          "client_e2e_itl_ms": 0.7505,
+          "client_e2e_tok_per_sec": 1110.54,
+          "server_kernel_ms": 10.6903,
+          "server_tok_per_sec": 1254.76
         },
         {
           "request_index": 3,
-          "client_e2e_ttft_ms": 2.323,
-          "client_e2e_itl_ms": 0.6949,
-          "client_e2e_tok_per_sec": 1251.76,
-          "server_kernel_ms": 9.3163,
-          "server_tok_per_sec": 1465.03
+          "client_e2e_ttft_ms": 3.0433,
+          "client_e2e_itl_ms": 0.8651,
+          "client_e2e_tok_per_sec": 993.23,
+          "server_kernel_ms": 11.1484,
+          "server_tok_per_sec": 1123.07
         },
         {
           "request_index": 4,
-          "client_e2e_ttft_ms": 2.3228,
-          "client_e2e_itl_ms": 0.573,
-          "client_e2e_tok_per_sec": 1450.05,
-          "server_kernel_ms": 7.6194,
-          "server_tok_per_sec": 1680.11
+          "client_e2e_ttft_ms": 2.901,
+          "client_e2e_itl_ms": 0.6741,
+          "client_e2e_tok_per_sec": 1226.27,
+          "server_kernel_ms": 8.7627,
+          "server_tok_per_sec": 1423.18
         }
       ]
     },
@@ -101,54 +101,54 @@
       "num_requests": 5,
       "max_tokens_per_request": 16,
       "total_tokens_streamed": 80,
-      "mean_e2e_ttft_ms": 2.284,
-      "median_e2e_ttft_ms": 2.2751,
-      "mean_e2e_itl_ms": 0.6817,
-      "median_e2e_itl_ms": 0.6308,
-      "mean_e2e_tok_per_sec": 1294.22,
-      "peak_e2e_tok_per_sec": 1508.85,
-      "mean_kernel_ms_per_req": 9.0915,
-      "mean_kernel_ms_per_tok": 0.5682,
+      "mean_e2e_ttft_ms": 3.1592,
+      "median_e2e_ttft_ms": 3.0468,
+      "mean_e2e_itl_ms": 0.9162,
+      "median_e2e_itl_ms": 0.9377,
+      "mean_e2e_tok_per_sec": 947.73,
+      "peak_e2e_tok_per_sec": 1072.6,
+      "mean_kernel_ms_per_req": 12.5116,
+      "mean_kernel_ms_per_tok": 0.782,
       "requests": [
         {
           "request_index": 0,
-          "client_e2e_ttft_ms": 2.2751,
-          "client_e2e_itl_ms": 0.58,
-          "client_e2e_tok_per_sec": 1452.97,
-          "server_kernel_ms": 7.6477,
-          "server_tok_per_sec": 1661.47
+          "client_e2e_ttft_ms": 3.0468,
+          "client_e2e_itl_ms": 0.7841,
+          "client_e2e_tok_per_sec": 1072.6,
+          "server_kernel_ms": 10.0662,
+          "server_tok_per_sec": 1286.55
         },
         {
           "request_index": 1,
-          "client_e2e_ttft_ms": 1.8488,
-          "client_e2e_itl_ms": 0.5792,
-          "client_e2e_tok_per_sec": 1508.85,
-          "server_kernel_ms": 7.4703,
-          "server_tok_per_sec": 1733.02
+          "client_e2e_ttft_ms": 3.7745,
+          "client_e2e_itl_ms": 1.0054,
+          "client_e2e_tok_per_sec": 846.62,
+          "server_kernel_ms": 13.933,
+          "server_tok_per_sec": 959.04
         },
         {
           "request_index": 2,
-          "client_e2e_ttft_ms": 1.9035,
-          "client_e2e_itl_ms": 0.7837,
-          "client_e2e_tok_per_sec": 1168.04,
-          "server_kernel_ms": 10.4021,
-          "server_tok_per_sec": 1309.5
+          "client_e2e_ttft_ms": 2.6345,
+          "client_e2e_itl_ms": 0.8656,
+          "client_e2e_tok_per_sec": 1007.72,
+          "server_kernel_ms": 11.9357,
+          "server_tok_per_sec": 1139.4
         },
         {
           "request_index": 3,
-          "client_e2e_ttft_ms": 2.3457,
-          "client_e2e_itl_ms": 0.835,
-          "client_e2e_tok_per_sec": 1073.03,
-          "server_kernel_ms": 11.6154,
-          "server_tok_per_sec": 1186.57
+          "client_e2e_ttft_ms": 3.2988,
+          "client_e2e_itl_ms": 0.9882,
+          "client_e2e_tok_per_sec": 881.07,
+          "server_kernel_ms": 14.1616,
+          "server_tok_per_sec": 966.07
         },
         {
           "request_index": 4,
-          "client_e2e_ttft_ms": 3.047,
-          "client_e2e_itl_ms": 0.6308,
-          "client_e2e_tok_per_sec": 1268.23,
-          "server_kernel_ms": 8.3218,
-          "server_tok_per_sec": 1525.56
+          "client_e2e_ttft_ms": 3.0416,
+          "client_e2e_itl_ms": 0.9377,
+          "client_e2e_tok_per_sec": 930.66,
+          "server_kernel_ms": 12.4615,
+          "server_tok_per_sec": 1049.81
         }
       ]
     }
@@ -156,9 +156,9 @@
   "prometheus_metrics_snapshot": {
     "northstar_requests_total": 12.0,
     "northstar_tokens_generated_total": 176.0,
-    "northstar_kernel_ms_sum": 100.59289,
-    "northstar_ttft_ms_last": 0.987954,
-    "northstar_itl_ms_last": 0.628356
+    "northstar_kernel_ms_sum": 123.899352,
+    "northstar_ttft_ms_last": 1.210313,
+    "northstar_itl_ms_last": 0.925669
   },
   "all_tests_passed": true
 }

@@ -1,0 +1,43 @@
+{
+  "kernel": "v46_multilayer_e2e",
+  "architecture": "4-Layer Llama-3-Style Quantized Transformer (RMSNorm + v43 FP8 QKV + RoPE + GQA KV-Cache + v43 Fused SwiGLU + LM-Head + v22 Sampler)",
+  "config": {
+    "num_layers": 4,
+    "hidden_dim": 1024,
+    "num_heads": 16,
+    "num_kv_heads": 4,
+    "head_dim": 64,
+    "ffn_dim": 2816,
+    "vocab_size": 32000,
+    "prompt_len": 32,
+    "generated_tokens": 32
+  },
+  "threads": 4,
+  "fp32_weight_mb": 297.00,
+  "quantized_weight_mb": 74.51,
+  "compression_ratio_vs_fp32": 3.9859,
+  "layer_max_abs_err": [2.533e-07, 4.172e-07, 5.662e-07, 7.674e-07],
+  "prefill_logit_max_abs_err": 1.609e-06,
+  "worst_decode_logit_max_abs_err": 2.205e-06,
+  "exact_greedy_token_matches": 32,
+  "total_generated_tokens": 32,
+  "all_verified": true,
+  "summary": {
+    "ttft_ms": 28.878,
+    "ref_ttft_ms": 1813.724,
+    "prefill_tok_per_s": 1108.11,
+    "ref_prefill_tok_per_s": 17.64,
+    "speedup_prefill_vs_ref": 62.81,
+    "tpot_ms": 12.301,
+    "ref_tpot_ms": 112.531,
+    "decode_tok_per_s": 81.29,
+    "ref_decode_tok_per_s": 8.89,
+    "speedup_decode_vs_ref": 9.15
+  },
+  "results": [
+    {"workload":"4layer_e2e_prefill","split":"e2e","shape":"4L_D1024_V32K_P32","impl":"ref_scalar_fp64","threads":1,"median_ms":1813.724,"tok_per_s":17.64,"speedup_vs_ref":1.000,"max_abs_err":0.000e+00,"verified":true},
+    {"workload":"4layer_e2e_prefill","split":"e2e","shape":"4L_D1024_V32K_P32","impl":"v46_multilayer_e2e_4t","threads":4,"median_ms":28.878,"tok_per_s":1108.11,"speedup_vs_ref":62.806,"max_abs_err":1.609e-06,"exact_tokens":32,"total_tokens":32,"verified":true},
+    {"workload":"4layer_e2e_decode","split":"e2e","shape":"4L_D1024_V32K_32tok","impl":"ref_scalar_fp64","threads":1,"median_ms":112.531,"tok_per_s":8.89,"speedup_vs_ref":1.000,"max_abs_err":0.000e+00,"verified":true},
+    {"workload":"4layer_e2e_decode","split":"e2e","shape":"4L_D1024_V32K_32tok","impl":"v46_multilayer_e2e_4t","threads":4,"median_ms":12.301,"tok_per_s":81.29,"speedup_vs_ref":9.148,"max_abs_err":2.205e-06,"exact_tokens":32,"total_tokens":32,"verified":true}
+  ]
+}

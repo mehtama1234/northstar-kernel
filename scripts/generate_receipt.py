@@ -24,11 +24,15 @@ NEW_PINNED_ARTIFACTS = [
     "kernels/v41_streaming_sink_attn.hpp",
     "kernels/v43_fp8_e4m3_swiglu.hpp",
     "kernels/v44_speculative_tree_verify.hpp",
+    "kernels/v45_q2_g64_lut.hpp",
+    "kernels/v46_multilayer_e2e.hpp",
     "bench/bench_v39_fp16_bf16.cpp",
     "bench/bench_v40_awq_int4.cpp",
     "bench/bench_v41_streaming_attn.cpp",
     "bench/bench_v43_fp8_swiglu.cpp",
     "bench/bench_v44_speculative_tree.cpp",
+    "bench/bench_v45_q2_g64.cpp",
+    "bench/bench_v46_multilayer_e2e.cpp",
     "src/northstar_c_api.h",
     "src/northstar_c_api.cpp",
     "tests/test_cabi_v4.py",
@@ -59,10 +63,12 @@ def main() -> int:
     v42 = load_json("results/v42_cabi_v4_e2e.json")
     v43 = load_json("results/v43_fp8_swiglu_4t.json")
     v44 = load_json("results/v44_speculative_tree_4t.json")
+    v45 = load_json("results/v45_q2_g64_4t.json")
+    v46 = load_json("results/v46_multilayer_e2e_4t.json")
 
     # Update schema & release
-    receipt["schema"] = "northstar_silicon_receipt.v16"
-    receipt["release"] = "v16.0.0"
+    receipt["schema"] = "northstar_silicon_receipt.v17"
+    receipt["release"] = "v17.0.0"
     receipt["generated_at_utc"] = datetime.now(timezone.utc).isoformat()
 
     # Recompute all pinned artifact SHA-256 hashes from disk
@@ -114,6 +120,16 @@ def main() -> int:
     v44_max_acc = max(float(r["mean_accepted_tokens_per_step"]) for r in v44_rows)
     v44_attn_err = float(v44["standalone_tree_attn_k15_p1024"]["max_abs_err_vs_fp64"])
 
+    # Compute measured v45 & v46 highlights
+    v45_rows = [r for r in v45["results"] if r["impl"] == "v45_q2_g64_lut"]
+    v45_peak_gf = max(r["gflops"] for r in v45_rows)
+    v45_max_decode_sp = max(r["speedup_vs_openblas_fp32"] for r in v45_rows if r["M"] == 1)
+    v45_max_err = max(r["max_abs_err"] for r in v45_rows)
+    v45_beats = int(v45.get("shapes_beating_openblas_fp32", 0))
+    v45_total = int(v45.get("total_shapes", len(v45_rows)))
+
+    v46_sum = v46["summary"]
+
     v37_sum = v37["summary"]
     v37_str = (
         f"{v37_sum['kernels_passed']}/{v37_sum['kernels_audited']} "
@@ -131,8 +147,17 @@ def main() -> int:
     vs["v43_fp8_e4m3_swiglu_verified"] = bool(v43.get("all_verified", False))
     vs["v43_fp8_beats_openblas_all_7_shapes"] = (v43_beats == v43_total)
     vs["v44_speculative_tree_exact_128_of_128"] = bool(v44.get("all_exact_128_of_128", False))
+    vs["v45_q2_g64_lut_verified"] = bool(v45.get("all_verified", False))
+    vs["v45_q2_beats_openblas_min_5_of_7"] = (v45_beats >= 5)
+    vs["v46_multilayer_e2e_verified"] = bool(v46.get("all_verified", False))
+    vs["v46_multilayer_e2e_exact_32_of_32"] = (
+        int(v46.get("exact_greedy_token_matches", 0)) == int(v46.get("total_generated_tokens", 32))
+    )
     vs["asan_ubsan_16kernel_zero_errors"] = (
         bool(v37.get("all_passed", False)) and int(v37_sum["kernels_audited"]) >= 16
+    )
+    vs["asan_ubsan_18kernel_zero_errors"] = (
+        bool(v37.get("all_passed", False)) and int(v37_sum["kernels_audited"]) >= 18
     )
     receipt["verification_status"] = vs
 
@@ -174,6 +199,22 @@ def main() -> int:
         "v44_speculative_tree_max_accepted_tok_per_step": round(v44_max_acc, 3),
         "v44_speculative_tree_exact_equivalence": "128/128 (100%)",
         "v44_tree_attn_k15_p1024_max_abs_err_vs_fp64": float(f"{v44_attn_err:.3e}"),
+    }
+
+    receipt["v17_0_0_highlights_4t"] = {
+        "v45_q2_g64_compression": round(float(v45["compression_ratio_vs_fp32"]), 2),
+        "v45_q2_g64_peak_gflops": round(v45_peak_gf, 2),
+        "v45_q2_g64_max_decode_speedup_vs_fp32": round(v45_max_decode_sp, 3),
+        "v45_q2_g64_shapes_beating_openblas": f"{v45_beats}/{v45_total}",
+        "v45_q2_g64_max_abs_err_vs_fp64": float(f"{v45_max_err:.3e}"),
+        "v46_multilayer_e2e_ttft_ms": round(float(v46_sum["ttft_ms"]), 3),
+        "v46_multilayer_e2e_prefill_tok_per_s": round(float(v46_sum["prefill_tok_per_s"]), 2),
+        "v46_multilayer_e2e_tpot_ms": round(float(v46_sum["tpot_ms"]), 3),
+        "v46_multilayer_e2e_decode_tok_per_s": round(float(v46_sum["decode_tok_per_s"]), 2),
+        "v46_multilayer_e2e_prefill_speedup_vs_ref": round(float(v46_sum["speedup_prefill_vs_ref"]), 2),
+        "v46_multilayer_e2e_decode_speedup_vs_ref": round(float(v46_sum["speedup_decode_vs_ref"]), 2),
+        "v46_multilayer_e2e_exact_greedy_tokens": f"{v46['exact_greedy_token_matches']}/{v46['total_generated_tokens']} (100%)",
+        "v46_multilayer_e2e_worst_logit_err_vs_fp64": float(f"{float(v46['worst_decode_logit_max_abs_err']):.3e}"),
         "v37_asan_ubsan_kernels_passed": v37_str,
     }
 
