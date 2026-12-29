@@ -1,7 +1,7 @@
 {
-  "schema": "northstar_silicon_receipt.v14",
-  "release": "v14.0.0",
-  "generated_at_utc": "2026-12-28T23:52:56.383739+00:00",
+  "schema": "northstar_silicon_receipt.v15",
+  "release": "v15.0.0",
+  "generated_at_utc": "2026-12-29T01:07:44.777220+00:00",
   "repository": "https://github.com/mehtama1234/northstar-kernel",
   "target_consumers": [
     "mehtama1234/inference-north-star",
@@ -28,7 +28,10 @@
     "v39_fp16_f16c_bf16_verified": true,
     "v40_awq_int4_g128_verified": true,
     "v40_awq_beats_openblas_all_7_shapes": true,
-    "asan_ubsan_12kernel_zero_errors": true
+    "asan_ubsan_12kernel_zero_errors": true,
+    "v41_streaming_sink_attn_verified": true,
+    "v42_cabi_v4_e2e_verified": true,
+    "asan_ubsan_14kernel_zero_errors": true
   },
   "hardware": {
     "arch": "x86_64",
@@ -98,22 +101,26 @@
     "kernels/v36_mxfp4_e2m1_avx2.hpp": "e847f7f745e834e0772b49ee56d8f94f6c7685b14f01cf01f93132b35edebc13",
     "src/gguf_format.hpp": "5f662dcc5ad408754b378292ecf6bf700dac2b3f9191b61f881ba9e530ca9eb3",
     "src/tiny_llama_runtime.hpp": "a0cc01e5e44f6ea6ae3354af8415fa834a1dd0153abd996b0dd63f5c51af813f",
-    "src/northstar_c_api.cpp": "e4010d459e762ac590b857367f802b0acc61748e4841cec455cbcddc2a7c3c7c",
+    "src/northstar_c_api.cpp": "49f88e1ed29c5401e4f500e4f8bfcb2656dfab6dca0007f5bb57a75cd6a4dd62",
     "python/northstar_kernel/server.py": "cde4b0f9a35fad600e795955d322debc3991e6221b2a1708af995af7267ea88a",
     "python/northstar_kernel/compiler.py": "9c420e20f590bd7f492a4ba407d0b8b3fafa602d972fa139000eac9efd0a65f8",
-    "python/northstar_kernel/cli.py": "053b5e82d68ce558abba242493b1646dd062e88ff5d3bee2e07342d4f845b6ea",
+    "python/northstar_kernel/cli.py": "4c21e38d6c8b88666fbefd99afdd464f70e339606578d6a69fc6c3d439662d47",
     "scripts/evo_autotuner.py": "8387de54aa1a951932b6760879236016e923ac950d2bf43fb58633916d3fb56f",
-    "scripts/build_dashboard.py": "e8230d450e8cacbdd80682079527d671e0fd902e9eeaf38510ec188f459bd89f",
+    "scripts/build_dashboard.py": "350f916c6e2be67233b575047235458afe525d026965010774f63d6eac823e37",
     "scripts/bench_compiler_matrix.py": "d006d2fec58e37e901d8545d09103e960096f60b578a2174385f21995f076ad9",
-    "scripts/run_asan_ubsan_audit.py": "5d66f98a8da147df246df47335dd498894769e50bab979bd3fab52badd16e122",
-    "pyproject.toml": "68e9f4a3647c1d0d4473a5d4eed1010f8eaa1afe222d7fbf60bf0cb69c12f7fd",
+    "scripts/run_asan_ubsan_audit.py": "0c535d703a88a33234e24b0490c0535f98cc7d12b1cf452442bcf51bae3ec476",
+    "pyproject.toml": "0152fab1593852ab4961d73295d329649a931a4a393fa375dbf6766afe5e5c8d",
     ".github/workflows/ci.yml": "f8220f96873db772d9cf6a5db99dea14c536da3e6fd8a99ac15a7a63055ffd14",
     "kernels/v39_fp16_bf16_f16c.hpp": "d76794ec018e55a92f195f7539d82bd395bc6089f6b5890c6db1838c2b6bc50b",
     "kernels/v40_awq_int4_g128.hpp": "b45f0fb8215c127a9e156af293953dc68ef2636b1fdd626215a8d920035f1b44",
     "bench/bench_v39_fp16_bf16.cpp": "e109ba18edd16c504a8d33525caca80020f9f4a9f5ea2ca66e7369dc29fdd46c",
     "bench/bench_v40_awq_int4.cpp": "7fe6881246504435aa554b79fe19d62ddcd64450ed6a2643cc8dea66f4616249",
-    "scripts/generate_receipt.py": "b6cd9f89a2f44400b8208eba424fb61a0485b2f1ecbddd0a326aabca1c5828e9",
-    "scripts/run_all_gates.sh": "0f6a3c820ff8910affc1d4c24a25c11e04ca5339657044319081b70c168bf5fe"
+    "scripts/generate_receipt.py": "9dbbd24e038d4361ae7501fca786ec208d19609d1344bd9a3859334fb605b46c",
+    "scripts/run_all_gates.sh": "6b058695b0bd7f4e164e1f3f61bb6a36e3e9626549b605d52a4b29fdadc472e7",
+    "kernels/v41_streaming_sink_attn.hpp": "045ab74c49d718bf423ee692dc41243dc98e25e5ce7a6126e757da869c296332",
+    "bench/bench_v41_streaming_attn.cpp": "9da0bcef7e90ae05d211ec565d5f0468f836e2895677203b1d7f47fb868f8231",
+    "src/northstar_c_api.h": "04362553db4c9612f337d4a87733ac2d1a1e2959f107126cef9105db6b89dffe",
+    "tests/test_cabi_v4.py": "7235e4a16849596713d375514a411f99d0d30c170663e77e2b38c09d2667ea6c"
   },
   "v12_0_0_highlights_4t": {
     "v35_nsa_16k_ms": 0.3699,
@@ -172,18 +179,29 @@
       "nrmse_q4": 0.00724
     }
   ],
-  "receipt_sha256": "428b4f36df05de41bfa0894fd89df325b05ed6dafeb74b3a567b3d83a0616567",
+  "receipt_sha256": "fee3358826ed90e247e431624f2931c0278505e52069bf051cd4ec6a95734bfa",
   "v14_0_0_highlights_4t": {
     "v39_fp16_bf16_compression": 2.0,
-    "v39_fp16_f16c_max_decode_speedup_vs_fp32": 1.809,
-    "v39_fp16_f16c_peak_gflops": 102.55,
-    "v39_bf16_peak_gflops": 100.12,
+    "v39_fp16_f16c_max_decode_speedup_vs_fp32": 4.568,
+    "v39_fp16_f16c_peak_gflops": 158.56,
+    "v39_bf16_peak_gflops": 161.7,
     "v39_max_abs_err_vs_fp64": 3.099e-06,
     "v40_awq_int4_g128_compression": 7.7,
-    "v40_awq_int4_max_decode_speedup_vs_fp32": 2.384,
-    "v40_awq_int4_peak_gflops": 127.87,
+    "v40_awq_int4_max_decode_speedup_vs_fp32": 3.285,
+    "v40_awq_int4_peak_gflops": 163.95,
     "v40_awq_int4_shapes_beating_openblas": "7/7",
-    "v40_awq_int4_max_abs_err_vs_fp64": 3.099e-06,
-    "v37_asan_ubsan_kernels_passed": "12/12 (0 ASan, 0 UBSan, 0 leaks, 12/12 odd-shape numerical)"
+    "v40_awq_int4_max_abs_err_vs_fp64": 3.099e-06
+  },
+  "v15_0_0_highlights_4t": {
+    "v41_streaming_w512_128k_speedup_vs_v6_full": 482.67,
+    "v41_streaming_w512_128k_kv_ram_reduction_x": 254.02,
+    "v41_streaming_w1024_128k_speedup_vs_v6_full": 263.64,
+    "v41_streaming_w1024_128k_kv_ram_reduction_x": 127.5,
+    "v41_streaming_max_abs_err_vs_fp64": 5.96e-08,
+    "v42_cabi_version": 4,
+    "v42_cabi_library_version": "4.0.0",
+    "v42_cabi_exported_symbols": 22,
+    "v42_cabi_v4_max_abs_err_vs_fp64": 1.006e-06,
+    "v37_asan_ubsan_kernels_passed": "14/14 (0 ASan, 0 UBSan, 0 leaks, 14/14 odd-shape numerical)"
   }
 }

@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "northstar-kernel"
-version = "14.0.0"
-description = "Hardware-Verified Zero-Dependency AVX2+FMA+OpenMP AI Compute & Inference Engine (C ABI v3)"
+version = "15.0.0"
+description = "Hardware-Verified Zero-Dependency AVX2+FMA+F16C+OpenMP AI Compute & Inference Engine (C ABI v4)"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = []

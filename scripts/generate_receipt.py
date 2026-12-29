@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-NorthStar-Kernel v14.0.0 — Reproducible Silicon Receipt Generator & SHA-256 Signer.
+NorthStar-Kernel v15.0.0 — Reproducible Silicon Receipt Generator & SHA-256 Signer.
 
 Reads existing receipt metadata, recomputes real SHA-256 hashes of all pinned
 repository artifacts, ingests verified measured highlights from `results/`,
@@ -21,8 +21,13 @@ RECEIPT_PATH = ROOT / "results" / "silicon_receipt_x86_avx2.json"
 NEW_PINNED_ARTIFACTS = [
     "kernels/v39_fp16_bf16_f16c.hpp",
     "kernels/v40_awq_int4_g128.hpp",
+    "kernels/v41_streaming_sink_attn.hpp",
     "bench/bench_v39_fp16_bf16.cpp",
     "bench/bench_v40_awq_int4.cpp",
+    "bench/bench_v41_streaming_attn.cpp",
+    "src/northstar_c_api.h",
+    "src/northstar_c_api.cpp",
+    "tests/test_cabi_v4.py",
     "scripts/generate_receipt.py",
     "scripts/run_all_gates.sh",
 ]
@@ -46,10 +51,12 @@ def main() -> int:
     v38 = load_json("results/leaderboard_v38_rag_gguf_e2e.json")
     v39 = load_json("results/v39_fp16_bf16_4t.json")
     v40 = load_json("results/v40_awq_int4_4t.json")
+    v41 = load_json("results/v41_streaming_attn_4t.json")
+    v42 = load_json("results/v42_cabi_v4_e2e.json")
 
     # Update schema & release
-    receipt["schema"] = "northstar_silicon_receipt.v14"
-    receipt["release"] = "v14.0.0"
+    receipt["schema"] = "northstar_silicon_receipt.v15"
+    receipt["release"] = "v15.0.0"
     receipt["generated_at_utc"] = datetime.now(timezone.utc).isoformat()
 
     # Recompute all pinned artifact SHA-256 hashes from disk
@@ -79,6 +86,11 @@ def main() -> int:
     v40_beats = int(v40.get("shapes_beating_openblas_fp32", 0))
     v40_total = int(v40.get("total_shapes", len(v40_rows)))
 
+    # Compute measured v41 & v42 highlights
+    v41_sum = v41["summary"]
+    v41_worst_err = float(v41["worst_max_abs_err"])
+    v42_worst_err = max(float(c["max_abs_err_vs_fp64"]) for c in v42["checks"])
+
     v37_sum = v37["summary"]
     v37_str = (
         f"{v37_sum['kernels_passed']}/{v37_sum['kernels_audited']} "
@@ -91,7 +103,11 @@ def main() -> int:
     vs["v39_fp16_f16c_bf16_verified"] = bool(v39.get("all_verified", False))
     vs["v40_awq_int4_g128_verified"] = bool(v40.get("all_verified", False))
     vs["v40_awq_beats_openblas_all_7_shapes"] = (v40_beats == v40_total)
-    vs["asan_ubsan_12kernel_zero_errors"] = bool(v37.get("all_passed", False))
+    vs["v41_streaming_sink_attn_verified"] = bool(v41.get("all_verified", False))
+    vs["v42_cabi_v4_e2e_verified"] = bool(v42.get("all_passed", False))
+    vs["asan_ubsan_14kernel_zero_errors"] = (
+        bool(v37.get("all_passed", False)) and int(v37_sum["kernels_audited"]) >= 14
+    )
     receipt["verification_status"] = vs
 
     receipt["v14_0_0_highlights_4t"] = {
@@ -105,10 +121,22 @@ def main() -> int:
         "v40_awq_int4_peak_gflops": round(v40_peak_gf, 2),
         "v40_awq_int4_shapes_beating_openblas": f"{v40_beats}/{v40_total}",
         "v40_awq_int4_max_abs_err_vs_fp64": float(f"{v40_max_err:.3e}"),
+    }
+
+    receipt["v15_0_0_highlights_4t"] = {
+        "v41_streaming_w512_128k_speedup_vs_v6_full": round(float(v41_sum["w512_128k_speedup_vs_v6_full"]), 2),
+        "v41_streaming_w512_128k_kv_ram_reduction_x": round(float(v41_sum["w512_128k_kv_ram_reduction_x"]), 2),
+        "v41_streaming_w1024_128k_speedup_vs_v6_full": round(float(v41_sum["w1024_128k_speedup_vs_v6_full"]), 2),
+        "v41_streaming_w1024_128k_kv_ram_reduction_x": round(float(v41_sum["w1024_128k_kv_ram_reduction_x"]), 2),
+        "v41_streaming_max_abs_err_vs_fp64": float(f"{v41_worst_err:.3e}"),
+        "v42_cabi_version": int(v42["ns_abi_version"]),
+        "v42_cabi_library_version": str(v42["ns_version"]),
+        "v42_cabi_exported_symbols": int(v42["exported_symbols_count"]),
+        "v42_cabi_v4_max_abs_err_vs_fp64": float(f"{v42_worst_err:.3e}"),
         "v37_asan_ubsan_kernels_passed": v37_str,
     }
 
-    # Canonical SHA-256 signature (matches Gate 10 in scripts/run_all_gates.sh)
+    # Canonical SHA-256 signature (matches Gate 11 in scripts/run_all_gates.sh)
     payload = {k: v for k, v in receipt.items() if k != "receipt_sha256"}
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
     receipt["receipt_sha256"] = hashlib.sha256(canonical).hexdigest()

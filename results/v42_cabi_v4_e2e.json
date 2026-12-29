@@ -1,0 +1,80 @@
+{
+  "kernel": "v42_cabi_v4_e2e",
+  "library_path": "/home/antigravity/northstar-kernel/lib/libnorthstar_kernel.so",
+  "ns_version": "4.0.0",
+  "ns_abi_version": 4,
+  "omp_threads": 4,
+  "exported_symbols_count": 22,
+  "exported_symbols": [
+    "ns_version",
+    "ns_abi_version",
+    "ns_num_threads",
+    "ns_quantize_q8_0",
+    "ns_quantize_q4_0",
+    "ns_q8_matmul_exact",
+    "ns_q8_matmul_fast",
+    "ns_q4_matmul_fast",
+    "ns_rmsnorm_swiglu",
+    "ns_rope_inplace",
+    "ns_flash_gqa_attn",
+    "ns_pack_ternary128",
+    "ns_bitnet_ternary_matmul",
+    "ns_mamba2_step_decode",
+    "ns_avx2_topk_topp_sample",
+    "ns_pack_fp16",
+    "ns_fp16_matmul",
+    "ns_pack_bf16",
+    "ns_bf16_matmul",
+    "ns_pack_awq_int4_g128",
+    "ns_awq_int4_g128_matmul",
+    "ns_streaming_sink_attn_step"
+  ],
+  "v3_backwards_compatible": true,
+  "all_passed": true,
+  "checks": [
+    {
+      "symbol": "ns_fp16_matmul",
+      "shapes": [
+        "1x19x133",
+        "7x37x133"
+      ],
+      "max_abs_err_vs_fp64": 1.006e-06,
+      "tolerance": 1e-05,
+      "elapsed_ms": 27.8,
+      "passed": true
+    },
+    {
+      "symbol": "ns_bf16_matmul",
+      "shapes": [
+        "1x19x133",
+        "7x37x133"
+      ],
+      "max_abs_err_vs_fp64": 6.752e-07,
+      "tolerance": 1e-05,
+      "elapsed_ms": 31.975,
+      "passed": true
+    },
+    {
+      "symbol": "ns_awq_int4_g128_matmul",
+      "shapes": [
+        "1x19x133",
+        "5x37x256"
+      ],
+      "max_abs_err_vs_fp64": 8.445e-07,
+      "tolerance": 0.0001,
+      "elapsed_ms": 26.353,
+      "passed": true
+    },
+    {
+      "symbol": "ns_streaming_sink_attn_step",
+      "shapes": [
+        "H=6,KVH=2,D=64,S=4,W=13,steps=35 (multi-wrap)"
+      ],
+      "max_abs_err_vs_fp64": 6.268e-08,
+      "tolerance": 1e-05,
+      "elapsed_ms": 155.932,
+      "passed": true
+    }
+  ],
+  "generated_at_utc": "2026-12-29T01:05:02.947321+00:00"
+}

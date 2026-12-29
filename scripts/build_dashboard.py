@@ -63,9 +63,11 @@ OPTIONAL_SPECS: list[tuple[str, str, str, list[str]]] = [
     ("v35", "v35-v37", "v35_native_sparse_attn", ["leaderboard_v35_nsa_4t.json"]),
     ("v36", "v35-v37", "v36_mxfp4_e2m1_avx2", ["leaderboard_v36_mxfp4_4t.json"]),
     ("v37", "v35-v37", "v37_asan_ubsan_audit", ["leaderboard_v37_sanitizer_audit.json"]),
-    ("v38", "v38-v40", "v38_rag_gguf_e2e", ["leaderboard_v38_rag_gguf_e2e.json"]),
-    ("v39", "v38-v40", "v39_fp16_bf16_f16c", ["v39_fp16_bf16_4t.json"]),
-    ("v40", "v38-v40", "v40_awq_int4_g128", ["v40_awq_int4_4t.json"]),
+    ("v38", "v38-v42", "v38_rag_gguf_e2e", ["leaderboard_v38_rag_gguf_e2e.json"]),
+    ("v39", "v38-v42", "v39_fp16_bf16_f16c", ["v39_fp16_bf16_4t.json"]),
+    ("v40", "v38-v42", "v40_awq_int4_g128", ["v40_awq_int4_4t.json"]),
+    ("v41", "v38-v42", "v41_streaming_sink_attn", ["v41_streaming_attn_4t.json"]),
+    ("v42", "v38-v42", "v42_cabi_v4_e2e", ["v42_cabi_v4_e2e.json"]),
 ]
 
 OPTIONAL_FILES = [spec[3][0] for spec in OPTIONAL_SPECS]
@@ -262,9 +264,9 @@ def extract_optional_milestone_rows(
                 )
         return rows
 
-    # Collect all result lists (handles standard `results`/`scenarios`/`benchmarks`/`stages` plus multi-list schemas like v21/v23)
+    # Collect all result lists (handles standard `results`/`scenarios`/`benchmarks`/`stages`/`checks` plus multi-list schemas like v21/v23)
     list_sources: list[tuple[str, list[Any]]] = []
-    for key in ("results", "scenarios", "benchmarks", "workloads", "stages"):
+    for key in ("results", "scenarios", "benchmarks", "workloads", "stages", "checks"):
         val = data.get(key)
         if isinstance(val, list) and val and isinstance(val[0], dict):
             list_sources.append((key, val))
@@ -279,6 +281,16 @@ def extract_optional_milestone_rows(
                 continue
             shape = str(
                 item.get("shape")
+                or (
+                    f"{item['pos_label']}_S{item['n_sinks']}_W{item['window_size']}"
+                    if milestone == "v41" and "pos_label" in item
+                    else ""
+                )
+                or (
+                    ", ".join(item["shapes"])
+                    if milestone == "v42" and isinstance(item.get("shapes"), list)
+                    else ""
+                )
                 or item.get("scenario")
                 or item.get("workload")
                 or item.get("payload")
@@ -293,6 +305,7 @@ def extract_optional_milestone_rows(
             )
             impl = str(
                 item.get("impl")
+                or item.get("symbol")
                 or item.get("variant")
                 or item.get("mode")
                 or item.get("kernel")
@@ -305,6 +318,8 @@ def extract_optional_milestone_rows(
                 item,
                 [
                     "median_ms",
+                    "v41_streaming_ms",
+                    "elapsed_ms",
                     "v17_avx2_omp_ms",
                     "v26_ms",
                     "v27_ms",
@@ -324,7 +339,12 @@ def extract_optional_milestone_rows(
             )
             tp_val, tp_unit = _pick_throughput(item)
             speedup = _pick_speedup(item)
+            if speedup is None and item.get("speedup_vs_v6_full") is not None:
+                speedup = float(item["speedup_vs_v6_full"])
             err_val, err_kind = _pick_error(item)
+            if err_val is None and item.get("max_abs_err_vs_fp64") is not None:
+                err_val = float(item["max_abs_err_vs_fp64"])
+                err_kind = "MaxAbs"
             passed = item.get("verified")
             if passed is None:
                 passed = item.get("passed")
@@ -363,6 +383,17 @@ def extract_optional_milestone_rows(
                     f"AWQ INT4 g128 {fmt_num(item['compression_ratio_vs_fp32'], 2)}x vs FP32 "
                     f"({fmt_num(item.get('weight_bytes_mb'), 2)} MB) · "
                     f"{fmt_num(item.get('speedup_vs_unfused'), 1)}x vs unfused"
+                )
+            elif milestone == "v41" and item.get("kv_ram_reduction_x") is not None:
+                notes = (
+                    f"StreamingLLM O(1) {fmt_num(item.get('v41_kv_ram_mb'), 2)} MB vs v6 "
+                    f"{fmt_num(item.get('v6_kv_ram_mb'), 1)} MB ({fmt_num(item['kv_ram_reduction_x'], 1)}x RAM save) · "
+                    f"v6 {fmt_num(item.get('v6_full_ms'), 2)} ms"
+                )
+            elif milestone == "v42" and item.get("symbol"):
+                notes = (
+                    f"C ABI v4.0 ctypes E2E · max_err {item.get('max_abs_err_vs_fp64', 0):.2e} "
+                    f"(tol {item.get('tolerance', 0):.0e})"
                 )
             elif milestone == "v28" and "gcc_ms" in item and "clang_ms" in item:
                 notes = (
@@ -1178,7 +1209,7 @@ def build_payload() -> dict[str, Any]:
         "has_v26_v28": "v26-v28" in present_cats,
         "has_v29_v33": "v29-v33" in present_cats,
         "has_v35_v37": "v35-v37" in present_cats,
-        "has_v38_v40": "v38-v40" in present_cats,
+        "has_v38_v42": "v38-v42" in present_cats,
         "inventory": inventory,
     }
 
@@ -1453,7 +1484,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <section class="panel" aria-label="Filterable Kernel Leaderboard">
     <div class="panel-head">
       <div>
-        <h2 class="panel-title">Verified Kernel Milestone Leaderboard (v0–v40)</h2>
+        <h2 class="panel-title">Verified Kernel Milestone Leaderboard (v0–v42)</h2>
         <p class="panel-sub" id="row-count-label">Loading verified rows…</p>
       </div>
       <div class="tabs" id="cat-tabs">
@@ -1587,7 +1618,7 @@ const DATA = __DASHBOARD_DATA__;
     [DATA.has_v26_v28, "v26-v28", "v26–v28 Audio/Vec/Compiler"],
     [DATA.has_v29_v33, "v29-v33", "v29–v33 DiT/VLA/MXFP8/RingAttn"],
     [DATA.has_v35_v37, "v35-v37", "v35–v37 NSA/MXFP4/Sanitizer"],
-    [DATA.has_v38_v40, "v38-v40", "v38–v40 RAG/FP16-BF16/AWQ-INT4"],
+    [DATA.has_v38_v42, "v38-v42", "v38–v42 RAG/FP16/AWQ/StreamingLLM/C-ABI-v4"],
   ];
   optTabs.forEach(([enabled, cat, label]) => {
     if (!enabled) return;

@@ -189,6 +189,46 @@ def _load_library() -> tuple[Path, ctypes.CDLL]:
     ]
     cdll.ns_avx2_topk_topp_sample.restype = ctypes.c_int
 
+    _U8_PTR = ctypes.POINTER(ctypes.c_uint8)
+    _U16_PTR = ctypes.POINTER(ctypes.c_uint16)
+    _U32_PTR = ctypes.POINTER(ctypes.c_uint32)
+
+    cdll.ns_pack_fp16.argtypes = [ctypes.c_int, ctypes.c_int, _FLOAT_PTR, _U16_PTR]
+    cdll.ns_pack_fp16.restype = None
+
+    cdll.ns_fp16_matmul.argtypes = [
+        ctypes.c_int, ctypes.c_int, ctypes.c_int, _FLOAT_PTR, _U16_PTR, _FLOAT_PTR
+    ]
+    cdll.ns_fp16_matmul.restype = None
+
+    cdll.ns_pack_bf16.argtypes = [ctypes.c_int, ctypes.c_int, _FLOAT_PTR, _U16_PTR]
+    cdll.ns_pack_bf16.restype = None
+
+    cdll.ns_bf16_matmul.argtypes = [
+        ctypes.c_int, ctypes.c_int, ctypes.c_int, _FLOAT_PTR, _U16_PTR, _FLOAT_PTR
+    ]
+    cdll.ns_bf16_matmul.restype = None
+
+    cdll.ns_pack_awq_int4_g128.argtypes = [
+        ctypes.c_int, ctypes.c_int, _FLOAT_PTR, _U32_PTR, _U16_PTR, _U8_PTR
+    ]
+    cdll.ns_pack_awq_int4_g128.restype = None
+
+    cdll.ns_awq_int4_g128_matmul.argtypes = [
+        ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        _FLOAT_PTR, _U32_PTR, _U16_PTR, _U8_PTR, _FLOAT_PTR
+    ]
+    cdll.ns_awq_int4_g128_matmul.restype = None
+
+    cdll.ns_streaming_sink_attn_step.argtypes = [
+        ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        _FLOAT_PTR, _FLOAT_PTR, _FLOAT_PTR,
+        _FLOAT_PTR, _FLOAT_PTR, _FLOAT_PTR,
+        ctypes.c_float, ctypes.c_int
+    ]
+    cdll.ns_streaming_sink_attn_step.restype = None
+
     return path, cdll
 
 
@@ -206,7 +246,7 @@ def version() -> str:
 
 
 def abi_version() -> int:
-    """Return the NorthStar-Kernel C ABI version integer (3 for v3.0)."""
+    """Return the NorthStar-Kernel C ABI version integer (4 for v4.0)."""
     return int(lib.ns_abi_version())
 
 

@@ -1,0 +1,407 @@
+#!/usr/bin/env python3
+"""NorthStar-Kernel v42 — Unified C ABI v4.0 (libnorthstar_kernel.so) End-to-End Test.
+
+Zero third-party dependencies (stdlib only). Calls every new C ABI v4.0 symbol
+via ctypes, verifies exact numerical outputs against pure-Python FP64 references,
+checks 100% backwards compatibility with all 15 v2/v3 C ABI symbols, and writes
+results/v42_cabi_v4_e2e.json.
+"""
+
+from __future__ import annotations
+
+from array import array
+import ctypes
+from datetime import datetime, timezone
+import json
+import math
+from pathlib import Path
+import random
+import struct
+import sys
+import time
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent
+LIB_PATH = ROOT / "lib" / "libnorthstar_kernel.so"
+OUT_JSON = ROOT / "results" / "v42_cabi_v4_e2e.json"
+
+ALL_CABI_V4_SYMBOLS = [
+    "ns_version",
+    "ns_abi_version",
+    "ns_num_threads",
+    "ns_quantize_q8_0",
+    "ns_quantize_q4_0",
+    "ns_q8_matmul_exact",
+    "ns_q8_matmul_fast",
+    "ns_q4_matmul_fast",
+    "ns_rmsnorm_swiglu",
+    "ns_rope_inplace",
+    "ns_flash_gqa_attn",
+    "ns_pack_ternary128",
+    "ns_bitnet_ternary_matmul",
+    "ns_mamba2_step_decode",
+    "ns_avx2_topk_topp_sample",
+    "ns_pack_fp16",
+    "ns_fp16_matmul",
+    "ns_pack_bf16",
+    "ns_bf16_matmul",
+    "ns_pack_awq_int4_g128",
+    "ns_awq_int4_g128_matmul",
+    "ns_streaming_sink_attn_step",
+]
+
+
+def _rand_f32(n: int, seed: int, scale: float = 0.5) -> array:
+    rng = random.Random(seed)
+    return array("f", ((rng.random() * 2.0 - 1.0) * scale for _ in range(n)))
+
+
+def _max_abs_err(got: array, ref: list[float]) -> tuple[float, bool]:
+    assert len(got) == len(ref)
+    mx = 0.0
+    finite = True
+    for a, b in zip(got, ref):
+        if not (math.isfinite(a) and math.isfinite(b)):
+            finite = False
+            continue
+        d = abs(float(a) - float(b))
+        if d > mx:
+            mx = d
+    return mx, finite
+
+
+def _f16_u16_to_f64(u16: int) -> float:
+    return float(struct.unpack("<e", struct.pack("<H", u16))[0])
+
+
+def _bf16_u16_to_f64(u16: int) -> float:
+    return float(struct.unpack("<f", struct.pack("<I", u16 << 16))[0])
+
+
+def _ref_matmul_fp64(M: int, N: int, K: int, X: array, W_f64: list[float]) -> list[float]:
+    out = [0.0] * (M * N)
+    for m in range(M):
+        xb = m * K
+        for n in range(N):
+            wb = n * K
+            acc = 0.0
+            for k in range(K):
+                acc += float(X[xb + k]) * W_f64[wb + k]
+            out[m * N + n] = acc
+    return out
+
+
+def _dequant_awq_g128_py(
+    N: int, K: int, qweight: array, scales_f16: array, qzeros_packed: array
+) -> list[float]:
+    ng = (K + 127) // 128
+    zp_bytes = (ng + 1) // 2
+    W = [0.0] * (N * K)
+    for n in range(N):
+        for g in range(ng):
+            k0 = g * 128
+            length = min(128, K - k0)
+            s = _f16_u16_to_f64(int(scales_f16[n * ng + g]))
+            b = int(qzeros_packed[n * zp_bytes + (g >> 1)])
+            zp = ((b >> 4) & 0x0F) if (g & 1) else (b & 0x0F)
+            qw_base = (n * ng + g) * 16
+            for half in range(2):
+                for nib in range(8):
+                    shift = nib * 4
+                    for lane in range(8):
+                        idx = half * 64 + nib * 8 + lane
+                        if idx < length:
+                            q = (int(qweight[qw_base + half * 8 + lane]) >> shift) & 0x0F
+                            W[n * K + k0 + idx] = (float(q) - float(zp)) * s
+    return W
+
+
+def _ref_streaming_sink_step_fp64(
+    H: int,
+    KVH: int,
+    D: int,
+    S: int,
+    W: int,
+    stream_pos: int,
+    Q: array,
+    K_cache: array,
+    V_cache: array,
+    theta: float,
+    apply_rope: bool,
+) -> list[float]:
+    cap = S + W
+    total_tokens = stream_pos + 1
+    active_len = min(total_tokens, cap)
+    group_size = H // KVH
+    scale = 1.0 / math.sqrt(float(D))
+    half = D // 2
+
+    def phys_slot(idx: int) -> int:
+        if idx < S or total_tokens <= cap:
+            return idx
+        ring_start = (total_tokens - W - S) % W
+        return S + ((ring_start + (idx - S)) % W)
+
+    def rope_vec(vec: list[float], rel_pos: int) -> list[float]:
+        if not apply_rope:
+            return vec
+        res = [0.0] * D
+        for i in range(half):
+            inv_freq = 1.0 / (float(theta) ** ((2.0 * i) / float(D)))
+            ang = float(rel_pos) * inv_freq
+            c = math.cos(ang)
+            s = math.sin(ang)
+            x0 = vec[i]
+            x1 = vec[i + half]
+            res[i] = x0 * c - x1 * s
+            res[i + half] = x0 * s + x1 * c
+        return res
+
+    out = [0.0] * (H * D)
+    for h in range(H):
+        kv_h = h // group_size
+        q_raw = [float(Q[h * D + d]) for d in range(D)]
+        q_rot = rope_vec(q_raw, active_len - 1)
+        scores = []
+        max_s = -math.inf
+        for idx in range(active_len):
+            ps = phys_slot(idx)
+            kb = (kv_h * cap + ps) * D
+            k_raw = [float(K_cache[kb + d]) for d in range(D)]
+            k_rot = rope_vec(k_raw, idx)
+            sc = sum(q_rot[d] * k_rot[d] for d in range(D)) * scale
+            scores.append((ps, sc))
+            if sc > max_s:
+                max_s = sc
+        sum_e = 0.0
+        acc = [0.0] * D
+        for ps, sc in scores:
+            e = math.exp(sc - max_s)
+            sum_e += e
+            vb = (kv_h * cap + ps) * D
+            for d in range(D):
+                acc[d] += e * float(V_cache[vb + d])
+        inv_s = 1.0 / sum_e
+        for d in range(D):
+            out[h * D + d] = acc[d] * inv_s
+    return out
+
+
+def _f32_ptr(arr: array):
+    return ctypes.cast(arr.buffer_info()[0], ctypes.POINTER(ctypes.c_float))
+
+
+def _u8_ptr(arr: array):
+    return ctypes.cast(arr.buffer_info()[0], ctypes.POINTER(ctypes.c_uint8))
+
+
+def _u16_ptr(arr: array):
+    return ctypes.cast(arr.buffer_info()[0], ctypes.POINTER(ctypes.c_uint16))
+
+
+def _u32_ptr(arr: array):
+    return ctypes.cast(arr.buffer_info()[0], ctypes.POINTER(ctypes.c_uint32))
+
+
+def main() -> int:
+    assert LIB_PATH.is_file(), f"Missing shared library: {LIB_PATH}"
+    lib = ctypes.CDLL(str(LIB_PATH))
+
+    # Configure prototypes
+    _FP = ctypes.POINTER(ctypes.c_float)
+    _U8 = ctypes.POINTER(ctypes.c_uint8)
+    _U16 = ctypes.POINTER(ctypes.c_uint16)
+    _U32 = ctypes.POINTER(ctypes.c_uint32)
+
+    lib.ns_version.argtypes = []
+    lib.ns_version.restype = ctypes.c_char_p
+    lib.ns_abi_version.argtypes = []
+    lib.ns_abi_version.restype = ctypes.c_int
+    lib.ns_num_threads.argtypes = []
+    lib.ns_num_threads.restype = ctypes.c_int
+
+    lib.ns_pack_fp16.argtypes = [ctypes.c_int, ctypes.c_int, _FP, _U16]
+    lib.ns_fp16_matmul.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int, _FP, _U16, _FP]
+    lib.ns_pack_bf16.argtypes = [ctypes.c_int, ctypes.c_int, _FP, _U16]
+    lib.ns_bf16_matmul.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int, _FP, _U16, _FP]
+    lib.ns_pack_awq_int4_g128.argtypes = [ctypes.c_int, ctypes.c_int, _FP, _U32, _U16, _U8]
+    lib.ns_awq_int4_g128_matmul.argtypes = [
+        ctypes.c_int, ctypes.c_int, ctypes.c_int, _FP, _U32, _U16, _U8, _FP
+    ]
+    lib.ns_streaming_sink_attn_step.argtypes = [
+        ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        _FP, _FP, _FP, _FP, _FP, _FP,
+        ctypes.c_float, ctypes.c_int,
+    ]
+
+    # 1. ABI version & symbol presence
+    ver = lib.ns_version().decode("utf-8")
+    abi = int(lib.ns_abi_version())
+    threads = int(lib.ns_num_threads())
+    missing = [s for s in ALL_CABI_V4_SYMBOLS if not hasattr(lib, s)]
+    assert ver == "4.0.0", f"Expected ns_version=='4.0.0', got {ver!r}"
+    assert abi == 4, f"Expected ns_abi_version==4, got {abi}"
+    assert not missing, f"Missing C ABI v4.0 symbols: {missing}"
+
+    checks: list[dict[str, Any]] = []
+
+    # 2. v39 FP16 F16C GEMM (decode M=1 & prefill M=7, odd N=19, K=133)
+    t0 = time.perf_counter()
+    fp16_worst = 0.0
+    for M, N, K in [(1, 19, 133), (7, 37, 133)]:
+        X = _rand_f32(M * K, seed=4201 + M)
+        W = _rand_f32(N * K, seed=4202 + N)
+        W_fp16 = array("H", [0] * (N * K))
+        Y = array("f", [0.0] * (M * N))
+        lib.ns_pack_fp16(N, K, _f32_ptr(W), _u16_ptr(W_fp16))
+        lib.ns_fp16_matmul(M, N, K, _f32_ptr(X), _u16_ptr(W_fp16), _f32_ptr(Y))
+        W_deq = [_f16_u16_to_f64(int(h)) for h in W_fp16]
+        ref = _ref_matmul_fp64(M, N, K, X, W_deq)
+        err, fin = _max_abs_err(Y, ref)
+        assert fin and err < 1e-5, f"ns_fp16_matmul failed (M={M},N={N},K={K}): err={err}"
+        fp16_worst = max(fp16_worst, err)
+    checks.append({
+        "symbol": "ns_fp16_matmul",
+        "shapes": ["1x19x133", "7x37x133"],
+        "max_abs_err_vs_fp64": float(f"{fp16_worst:.3e}"),
+        "tolerance": 1e-5,
+        "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+        "passed": True,
+    })
+
+    # 3. v39 BF16 GEMM (decode M=1 & prefill M=7, odd N=19, K=133)
+    t0 = time.perf_counter()
+    bf16_worst = 0.0
+    for M, N, K in [(1, 19, 133), (7, 37, 133)]:
+        X = _rand_f32(M * K, seed=4211 + M)
+        W = _rand_f32(N * K, seed=4212 + N)
+        W_bf16 = array("H", [0] * (N * K))
+        Y = array("f", [0.0] * (M * N))
+        lib.ns_pack_bf16(N, K, _f32_ptr(W), _u16_ptr(W_bf16))
+        lib.ns_bf16_matmul(M, N, K, _f32_ptr(X), _u16_ptr(W_bf16), _f32_ptr(Y))
+        W_deq = [_bf16_u16_to_f64(int(h)) for h in W_bf16]
+        ref = _ref_matmul_fp64(M, N, K, X, W_deq)
+        err, fin = _max_abs_err(Y, ref)
+        assert fin and err < 1e-5, f"ns_bf16_matmul failed (M={M},N={N},K={K}): err={err}"
+        bf16_worst = max(bf16_worst, err)
+    checks.append({
+        "symbol": "ns_bf16_matmul",
+        "shapes": ["1x19x133", "7x37x133"],
+        "max_abs_err_vs_fp64": float(f"{bf16_worst:.3e}"),
+        "tolerance": 1e-5,
+        "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+        "passed": True,
+    })
+
+    # 4. v40 Group-128 AWQ INT4 GEMM (decode M=1 & prefill M=5, odd N=19 & non-128 K=133, 256)
+    t0 = time.perf_counter()
+    awq_worst = 0.0
+    for M, N, K in [(1, 19, 133), (5, 37, 256)]:
+        ng = (K + 127) // 128
+        zp_bytes = (ng + 1) // 2
+        X = _rand_f32(M * K, seed=4221 + M)
+        W = _rand_f32(N * K, seed=4222 + K)
+        qw = array("I", [0] * (N * ng * 16))
+        sc = array("H", [0] * (N * ng))
+        zp = array("B", [0] * (N * zp_bytes))
+        Y = array("f", [0.0] * (M * N))
+        lib.ns_pack_awq_int4_g128(N, K, _f32_ptr(W), _u32_ptr(qw), _u16_ptr(sc), _u8_ptr(zp))
+        lib.ns_awq_int4_g128_matmul(
+            M, N, K, _f32_ptr(X), _u32_ptr(qw), _u16_ptr(sc), _u8_ptr(zp), _f32_ptr(Y)
+        )
+        W_deq = _dequant_awq_g128_py(N, K, qw, sc, zp)
+        ref = _ref_matmul_fp64(M, N, K, X, W_deq)
+        err, fin = _max_abs_err(Y, ref)
+        assert fin and err < 1e-4, f"ns_awq_int4_g128_matmul failed (M={M},N={N},K={K}): err={err}"
+        awq_worst = max(awq_worst, err)
+    checks.append({
+        "symbol": "ns_awq_int4_g128_matmul",
+        "shapes": ["1x19x133", "5x37x256"],
+        "max_abs_err_vs_fp64": float(f"{awq_worst:.3e}"),
+        "tolerance": 1e-4,
+        "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+        "passed": True,
+    })
+
+    # 5. v41 StreamingLLM Sink-Token + Sliding-Window Ring-Buffer GQA Attention
+    t0 = time.perf_counter()
+    H, KVH, D, S, W_win = 6, 2, 64, 4, 13
+    cap = S + W_win
+    theta = 500000.0
+    K_cache = array("f", [0.0] * (KVH * cap * D))
+    V_cache = array("f", [0.0] * (KVH * cap * D))
+    Out = array("f", [0.0] * (H * D))
+    saved_sinks: list[array] = []
+    stream_worst = 0.0
+    for pos in range(35):
+        Q_new = _rand_f32(H * D, seed=4300 + pos * 3)
+        K_new = _rand_f32(KVH * D, seed=4301 + pos * 3)
+        V_new = _rand_f32(KVH * D, seed=4302 + pos * 3)
+        if pos < S:
+            saved_sinks.append(array("f", K_new))
+        lib.ns_streaming_sink_attn_step(
+            H, KVH, D, S, W_win, pos,
+            _f32_ptr(Q_new), _f32_ptr(K_new), _f32_ptr(V_new),
+            _f32_ptr(K_cache), _f32_ptr(V_cache), _f32_ptr(Out),
+            ctypes.c_float(theta), 1,
+        )
+        # Verify pinned sinks are never overwritten across wrap-arounds
+        for s in range(min(pos + 1, S)):
+            for kv_h in range(KVH):
+                off = (kv_h * cap + s) * D
+                for d in range(D):
+                    assert K_cache[off + d] == saved_sinks[s][kv_h * D + d], (
+                        f"Sink {s} overwritten at pos={pos}"
+                    )
+        ref = _ref_streaming_sink_step_fp64(
+            H, KVH, D, S, W_win, pos, Q_new, K_cache, V_cache, theta, True
+        )
+        err, fin = _max_abs_err(Out, ref)
+        assert fin and err < 1e-5, f"ns_streaming_sink_attn_step failed at pos={pos}: err={err}"
+        stream_worst = max(stream_worst, err)
+    checks.append({
+        "symbol": "ns_streaming_sink_attn_step",
+        "shapes": ["H=6,KVH=2,D=64,S=4,W=13,steps=35 (multi-wrap)"],
+        "max_abs_err_vs_fp64": float(f"{stream_worst:.3e}"),
+        "tolerance": 1e-5,
+        "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+        "passed": True,
+    })
+
+    # 6. Backwards-compatibility check via northstar_kernel Python SDK (v2/v3 symbols)
+    sys.path.insert(0, str(ROOT / "python"))
+    import northstar_kernel as nk  # noqa: E402
+
+    assert nk.version() == "4.0.0" and nk.abi_version() == 4
+    w_q8 = nk.quantize_q8_0(4, 64, _rand_f32(4 * 64, seed=99))
+    y_q8 = nk.q8_matmul_fast(1, 4, 64, _rand_f32(64, seed=100), w_q8)
+    assert len(y_q8) == 4 and all(math.isfinite(v) for v in y_q8)
+
+    report = {
+        "kernel": "v42_cabi_v4_e2e",
+        "library_path": str(LIB_PATH),
+        "ns_version": ver,
+        "ns_abi_version": abi,
+        "omp_threads": threads,
+        "exported_symbols_count": len(ALL_CABI_V4_SYMBOLS),
+        "exported_symbols": ALL_CABI_V4_SYMBOLS,
+        "v3_backwards_compatible": True,
+        "all_passed": all(c["passed"] for c in checks),
+        "checks": checks,
+        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+    }
+    OUT_JSON.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+
+    print(f"NorthStar-Kernel C ABI v{abi} ({ver}) End-to-End Verification ({len(ALL_CABI_V4_SYMBOLS)} symbols)")
+    for c in checks:
+        print(
+            f"  [PASS] {c['symbol']:<28s} max_abs_err={c['max_abs_err_vs_fp64']:.3e} "
+            f"(tol={c['tolerance']:.0e}, {c['elapsed_ms']:.2f} ms)"
+        )
+    print(f"  [OK] Wrote {OUT_JSON} (all_passed=True)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

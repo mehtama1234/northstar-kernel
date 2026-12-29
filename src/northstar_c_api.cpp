@@ -1,6 +1,8 @@
-// NorthStar-Kernel v3.0 C ABI Shared Library Interface (ABI v3, 100% v2.0 backwards compatible)
-// Exposes verified AVX2+FMA+OpenMP C++ kernels via extern "C" for zero-dependency
+// NorthStar-Kernel v4.0 C ABI Shared Library Interface (ABI v4, 100% v2/v3 backwards compatible)
+// Exposes verified AVX2+FMA+F16C+OpenMP C++ kernels via extern "C" for zero-dependency
 // Python ctypes (and any FFI consumer) integration.
+
+#include "northstar_c_api.h"
 
 #include "../oracle/oracle_q4.hpp"
 #include "../oracle/oracle_ternary.hpp"
@@ -10,26 +12,28 @@
 #include "../kernels/v15_bitnet_ternary.hpp"
 #include "../kernels/v17_mamba2_ssd.hpp"
 #include "../kernels/v22_avx2_sampler.hpp"
+#include "../kernels/v39_fp16_bf16_f16c.hpp"
+#include "../kernels/v40_awq_int4_g128.hpp"
+#include "../kernels/v41_streaming_sink_attn.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <omp.h>
 #include <vector>
 
-#define NS_API __attribute__((visibility("default")))
-
 extern "C" {
 
-NS_API const char* ns_version() {
-    return "2.0.0";
+NS_API const char* ns_version(void) {
+    return "4.0.0";
 }
 
-NS_API int ns_abi_version() {
-    return 3;
+NS_API int ns_abi_version(void) {
+    return 4;
 }
 
-NS_API int ns_num_threads() {
+NS_API int ns_num_threads(void) {
     return omp_get_max_threads();
 }
 
@@ -249,6 +253,126 @@ NS_API int ns_avx2_topk_topp_sample(
     return northstar::kernels::v22::avx2_topk_topp_sampler_omp(
         V, const_cast<float*>(logits), nullptr, 0,
         1.0f, temperature, top_k, top_p, rng_state, nullptr
+    );
+}
+
+// ============================================================================
+// C ABI v4.0 Additions: v39 FP16/BF16, v40 Group-128 AWQ INT4, v41 StreamingLLM
+// ============================================================================
+
+NS_API void ns_pack_fp16(
+    int N, int K,
+    const float* W_fp32,
+    uint16_t* W_fp16_out
+) {
+    if (N <= 0 || K <= 0 || !W_fp32 || !W_fp16_out) {
+        return;
+    }
+    northstar::kernels::v39::pack_fp16(N, K, W_fp32, W_fp16_out);
+}
+
+NS_API void ns_fp16_matmul(
+    int M, int N, int K,
+    const float* X,
+    const uint16_t* W_fp16,
+    float* Y
+) {
+    if (M <= 0 || N <= 0 || K <= 0 || !X || !W_fp16 || !Y) {
+        return;
+    }
+    northstar::kernels::v39::fp16_matmul_avx2_omp(M, N, K, X, W_fp16, Y);
+}
+
+NS_API void ns_pack_bf16(
+    int N, int K,
+    const float* W_fp32,
+    uint16_t* W_bf16_out
+) {
+    if (N <= 0 || K <= 0 || !W_fp32 || !W_bf16_out) {
+        return;
+    }
+    northstar::kernels::v39::pack_bf16(N, K, W_fp32, W_bf16_out);
+}
+
+NS_API void ns_bf16_matmul(
+    int M, int N, int K,
+    const float* X,
+    const uint16_t* W_bf16,
+    float* Y
+) {
+    if (M <= 0 || N <= 0 || K <= 0 || !X || !W_bf16 || !Y) {
+        return;
+    }
+    northstar::kernels::v39::bf16_matmul_avx2_omp(M, N, K, X, W_bf16, Y);
+}
+
+NS_API void ns_pack_awq_int4_g128(
+    int N, int K,
+    const float* W_fp32,
+    uint32_t* qweight_out,
+    uint16_t* scales_f16_out,
+    uint8_t* qzeros_packed_out
+) {
+    if (N <= 0 || K <= 0 || !W_fp32 || !qweight_out || !scales_f16_out || !qzeros_packed_out) {
+        return;
+    }
+    auto mat = northstar::kernels::v40::pack_awq_int4_g128(N, K, W_fp32);
+    std::memcpy(qweight_out, mat.qweight.data(), mat.qweight.size() * sizeof(uint32_t));
+    std::memcpy(scales_f16_out, mat.scales_f16.data(), mat.scales_f16.size() * sizeof(uint16_t));
+    std::memcpy(qzeros_packed_out, mat.qzeros_packed.data(), mat.qzeros_packed.size() * sizeof(uint8_t));
+}
+
+NS_API void ns_awq_int4_g128_matmul(
+    int M, int N, int K,
+    const float* X,
+    const uint32_t* qweight,
+    const uint16_t* scales_f16,
+    const uint8_t* qzeros_packed,
+    float* Y
+) {
+    if (M <= 0 || N <= 0 || K <= 0 || !X || !qweight || !scales_f16 || !qzeros_packed || !Y) {
+        return;
+    }
+    const int ng = (K + northstar::kernels::v40::AWQ_GROUP_SIZE - 1) / northstar::kernels::v40::AWQ_GROUP_SIZE;
+    const int zp_bytes = (ng + 1) / 2;
+    northstar::kernels::v40::AwqInt4Matrix mat;
+    mat.N = N;
+    mat.K = K;
+    mat.ng = ng;
+    mat.zp_bytes = zp_bytes;
+    mat.qweight.assign(qweight, qweight + static_cast<size_t>(N) * ng * 16);
+    mat.scales_f16.assign(scales_f16, scales_f16 + static_cast<size_t>(N) * ng);
+    mat.qzeros_packed.assign(qzeros_packed, qzeros_packed + static_cast<size_t>(N) * zp_bytes);
+    northstar::kernels::v40::awq_int4_g128_matmul_avx2_omp(M, mat, X, Y);
+}
+
+NS_API void ns_streaming_sink_attn_step(
+    int num_heads,
+    int num_kv_heads,
+    int head_dim,
+    int n_sinks,
+    int window_size,
+    int stream_pos,
+    const float* Q_new,
+    const float* K_new,
+    const float* V_new,
+    float* K_cache,
+    float* V_cache,
+    float* Out,
+    float rope_theta,
+    int apply_rope
+) {
+    if (num_heads <= 0 || num_kv_heads <= 0 || head_dim <= 0 ||
+        (num_heads % num_kv_heads) != 0 || n_sinks < 0 || window_size <= 0 ||
+        stream_pos < 0 || !Q_new || !K_new || !V_new || !K_cache || !V_cache || !Out) {
+        return;
+    }
+    if (apply_rope != 0 && (head_dim % 2) != 0) {
+        return;
+    }
+    northstar::kernels::v41::streaming_sink_gqa_decode_step_avx2_omp(
+        num_heads, num_kv_heads, head_dim, n_sinks, window_size, stream_pos,
+        Q_new, K_new, V_new, K_cache, V_cache, Out, rope_theta, apply_rope != 0
     );
 }
 

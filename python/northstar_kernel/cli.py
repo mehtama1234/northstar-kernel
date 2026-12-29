@@ -40,6 +40,13 @@ EXPORTED_C_ABI_SYMBOLS: tuple[str, ...] = (
     "ns_bitnet_ternary_matmul",
     "ns_mamba2_step_decode",
     "ns_avx2_topk_topp_sample",
+    "ns_pack_fp16",
+    "ns_fp16_matmul",
+    "ns_pack_bf16",
+    "ns_bf16_matmul",
+    "ns_pack_awq_int4_g128",
+    "ns_awq_int4_g128_matmul",
+    "ns_streaming_sink_attn_step",
 )
 
 
