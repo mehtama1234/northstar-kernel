@@ -68,6 +68,8 @@ OPTIONAL_SPECS: list[tuple[str, str, str, list[str]]] = [
     ("v40", "v38-v42", "v40_awq_int4_g128", ["v40_awq_int4_4t.json"]),
     ("v41", "v38-v42", "v41_streaming_sink_attn", ["v41_streaming_attn_4t.json"]),
     ("v42", "v38-v42", "v42_cabi_v4_e2e", ["v42_cabi_v4_e2e.json"]),
+    ("v43", "v43-v44", "v43_fp8_e4m3_swiglu", ["v43_fp8_swiglu_4t.json"]),
+    ("v44", "v43-v44", "v44_speculative_tree_verify", ["v44_speculative_tree_4t.json"]),
 ]
 
 OPTIONAL_FILES = [spec[3][0] for spec in OPTIONAL_SPECS]
@@ -394,6 +396,18 @@ def extract_optional_milestone_rows(
                 notes = (
                     f"C ABI v4.0 ctypes E2E · max_err {item.get('max_abs_err_vs_fp64', 0):.2e} "
                     f"(tol {item.get('tolerance', 0):.0e})"
+                )
+            elif milestone == "v43" and item.get("compression_ratio_vs_fp32") is not None:
+                notes = (
+                    f"FP8 E4M3 {fmt_num(item['compression_ratio_vs_fp32'], 2)}x vs FP32 "
+                    f"({fmt_num(item.get('weight_bytes_mb'), 2)} MB) · "
+                    f"max_err {item.get('max_abs_err', 0):.2e}"
+                )
+            elif milestone == "v44" and item.get("exact_matches") is not None:
+                notes = (
+                    f"Exact {item['exact_matches']}/{item.get('tokens_generated', 128)} tok · "
+                    f"{fmt_num(item.get('mean_accepted_tokens_per_step'), 2)} tok/step ({item.get('verify_steps', 0)} steps) · "
+                    f"{fmt_num(item.get('speedup_vs_ar'), 2)}x vs AR"
                 )
             elif milestone == "v28" and "gcc_ms" in item and "clang_ms" in item:
                 notes = (
@@ -1210,6 +1224,7 @@ def build_payload() -> dict[str, Any]:
         "has_v29_v33": "v29-v33" in present_cats,
         "has_v35_v37": "v35-v37" in present_cats,
         "has_v38_v42": "v38-v42" in present_cats,
+        "has_v43_v44": "v43-v44" in present_cats,
         "inventory": inventory,
     }
 
@@ -1484,7 +1499,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <section class="panel" aria-label="Filterable Kernel Leaderboard">
     <div class="panel-head">
       <div>
-        <h2 class="panel-title">Verified Kernel Milestone Leaderboard (v0–v42)</h2>
+        <h2 class="panel-title">Verified Kernel Milestone Leaderboard (v0–v44)</h2>
         <p class="panel-sub" id="row-count-label">Loading verified rows…</p>
       </div>
       <div class="tabs" id="cat-tabs">
@@ -1619,6 +1634,7 @@ const DATA = __DASHBOARD_DATA__;
     [DATA.has_v29_v33, "v29-v33", "v29–v33 DiT/VLA/MXFP8/RingAttn"],
     [DATA.has_v35_v37, "v35-v37", "v35–v37 NSA/MXFP4/Sanitizer"],
     [DATA.has_v38_v42, "v38-v42", "v38–v42 RAG/FP16/AWQ/StreamingLLM/C-ABI-v4"],
+    [DATA.has_v43_v44, "v43-v44", "v43–v44 FP8-SwiGLU/SpecTree"],
   ];
   optTabs.forEach(([enabled, cat, label]) => {
     if (!enabled) return;

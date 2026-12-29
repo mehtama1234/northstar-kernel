@@ -1,0 +1,24 @@
+{
+  "kernel": "v44_speculative_tree_verify",
+  "algorithm": "EAGLE/Medusa Topology-Aware Tree-Mask GQA Attention (M_tree) + Single-Pass Parallel Draft-Tree Verification",
+  "tree_topology": {"type": "depth4_binary_tree", "K_nodes": 15, "max_depth": 4},
+  "model_config": {"layers": 1, "hidden_dim": 3072, "ffn_dim": 8192, "num_heads": 24, "num_kv_heads": 8, "head_dim": 128, "vocab_size": 512},
+  "threads": 4,
+  "standalone_tree_attn_k15_p1024": {
+    "median_ms": 8.0649,
+    "max_abs_err_vs_fp64": 3.353e-08,
+    "self_test_worst_err": 4.470e-08
+  },
+  "autoregressive_baseline": {
+    "tokens_generated": 128,
+    "total_ms": 1893.649,
+    "ms_per_token": 14.7941,
+    "tokens_per_sec": 67.594
+  },
+  "all_exact_128_of_128": true,
+  "all_verified": true,
+  "results": [
+    {"workload":"speculative_tree_verify","regime":"high_acceptance_k15","shape":"K=15_depth4_128tok_high_acceptance_k15","impl":"v44_speculative_tree_k15","threads":4,"branch_hit_prob":0.94,"tokens_generated":128,"exact_matches":128,"exact_100pct":true,"verify_steps":28,"mean_accepted_tokens_per_step":4.571,"median_ms":880.678,"ms_per_step":31.453,"tokens_per_sec":145.343,"speedup_vs_ar":2.150,"max_abs_err":3.353e-08,"verified":true},
+    {"workload":"speculative_tree_verify","regime":"medium_acceptance_k15","shape":"K=15_depth4_128tok_medium_acceptance_k15","impl":"v44_speculative_tree_k15","threads":4,"branch_hit_prob":0.82,"tokens_generated":128,"exact_matches":128,"exact_100pct":true,"verify_steps":45,"mean_accepted_tokens_per_step":2.844,"median_ms":1564.252,"ms_per_step":34.761,"tokens_per_sec":81.828,"speedup_vs_ar":1.211,"max_abs_err":3.353e-08,"verified":true}
+  ]
+}

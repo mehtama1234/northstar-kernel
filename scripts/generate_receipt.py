@@ -22,9 +22,13 @@ NEW_PINNED_ARTIFACTS = [
     "kernels/v39_fp16_bf16_f16c.hpp",
     "kernels/v40_awq_int4_g128.hpp",
     "kernels/v41_streaming_sink_attn.hpp",
+    "kernels/v43_fp8_e4m3_swiglu.hpp",
+    "kernels/v44_speculative_tree_verify.hpp",
     "bench/bench_v39_fp16_bf16.cpp",
     "bench/bench_v40_awq_int4.cpp",
     "bench/bench_v41_streaming_attn.cpp",
+    "bench/bench_v43_fp8_swiglu.cpp",
+    "bench/bench_v44_speculative_tree.cpp",
     "src/northstar_c_api.h",
     "src/northstar_c_api.cpp",
     "tests/test_cabi_v4.py",
@@ -53,10 +57,12 @@ def main() -> int:
     v40 = load_json("results/v40_awq_int4_4t.json")
     v41 = load_json("results/v41_streaming_attn_4t.json")
     v42 = load_json("results/v42_cabi_v4_e2e.json")
+    v43 = load_json("results/v43_fp8_swiglu_4t.json")
+    v44 = load_json("results/v44_speculative_tree_4t.json")
 
     # Update schema & release
-    receipt["schema"] = "northstar_silicon_receipt.v15"
-    receipt["release"] = "v15.0.0"
+    receipt["schema"] = "northstar_silicon_receipt.v16"
+    receipt["release"] = "v16.0.0"
     receipt["generated_at_utc"] = datetime.now(timezone.utc).isoformat()
 
     # Recompute all pinned artifact SHA-256 hashes from disk
@@ -91,6 +97,23 @@ def main() -> int:
     v41_worst_err = float(v41["worst_max_abs_err"])
     v42_worst_err = max(float(c["max_abs_err_vs_fp64"]) for c in v42["checks"])
 
+    # Compute measured v43 & v44 highlights
+    v43_gemm_rows = [r for r in v43["results"] if r["impl"] == "v43_fp8_e4m3_gemm"]
+    v43_swiglu_rows = [r for r in v43["results"] if r["impl"] == "v43_fp8_e4m3_fused_swiglu"]
+    v43_peak_gf = max(r["gflops"] for r in v43_gemm_rows)
+    v43_max_decode_sp = max(r["speedup_vs_openblas_fp32"] for r in v43_gemm_rows if r["M"] == 1)
+    v43_swiglu_max_sp = max(r["speedup_vs_openblas_fp32"] for r in v43_swiglu_rows)
+    v43_gemm_max_err = max(r["max_abs_err"] for r in v43_gemm_rows)
+    v43_swiglu_max_err = max(r["max_abs_err"] for r in v43_swiglu_rows)
+    v43_beats = int(v43.get("shapes_beating_openblas_fp32", 0))
+    v43_total = int(v43.get("total_shapes", len(v43_gemm_rows)))
+
+    v44_rows = v44["results"]
+    v44_max_speedup = max(float(r["speedup_vs_ar"]) for r in v44_rows)
+    v44_min_speedup = min(float(r["speedup_vs_ar"]) for r in v44_rows)
+    v44_max_acc = max(float(r["mean_accepted_tokens_per_step"]) for r in v44_rows)
+    v44_attn_err = float(v44["standalone_tree_attn_k15_p1024"]["max_abs_err_vs_fp64"])
+
     v37_sum = v37["summary"]
     v37_str = (
         f"{v37_sum['kernels_passed']}/{v37_sum['kernels_audited']} "
@@ -105,8 +128,11 @@ def main() -> int:
     vs["v40_awq_beats_openblas_all_7_shapes"] = (v40_beats == v40_total)
     vs["v41_streaming_sink_attn_verified"] = bool(v41.get("all_verified", False))
     vs["v42_cabi_v4_e2e_verified"] = bool(v42.get("all_passed", False))
-    vs["asan_ubsan_14kernel_zero_errors"] = (
-        bool(v37.get("all_passed", False)) and int(v37_sum["kernels_audited"]) >= 14
+    vs["v43_fp8_e4m3_swiglu_verified"] = bool(v43.get("all_verified", False))
+    vs["v43_fp8_beats_openblas_all_7_shapes"] = (v43_beats == v43_total)
+    vs["v44_speculative_tree_exact_128_of_128"] = bool(v44.get("all_exact_128_of_128", False))
+    vs["asan_ubsan_16kernel_zero_errors"] = (
+        bool(v37.get("all_passed", False)) and int(v37_sum["kernels_audited"]) >= 16
     )
     receipt["verification_status"] = vs
 
@@ -133,10 +159,25 @@ def main() -> int:
         "v42_cabi_library_version": str(v42["ns_version"]),
         "v42_cabi_exported_symbols": int(v42["exported_symbols_count"]),
         "v42_cabi_v4_max_abs_err_vs_fp64": float(f"{v42_worst_err:.3e}"),
+    }
+
+    receipt["v16_0_0_highlights_4t"] = {
+        "v43_fp8_e4m3_compression": 4.0,
+        "v43_fp8_e4m3_peak_gflops": round(v43_peak_gf, 2),
+        "v43_fp8_e4m3_max_decode_speedup_vs_fp32": round(v43_max_decode_sp, 3),
+        "v43_fp8_e4m3_shapes_beating_openblas": f"{v43_beats}/{v43_total}",
+        "v43_fp8_fused_swiglu_max_speedup_vs_fp32": round(v43_swiglu_max_sp, 3),
+        "v43_fp8_gemm_max_abs_err_vs_fp64": float(f"{v43_gemm_max_err:.3e}"),
+        "v43_fp8_swiglu_max_abs_err_vs_fp64": float(f"{v43_swiglu_max_err:.3e}"),
+        "v44_speculative_tree_k15_high_speedup_vs_ar": round(v44_max_speedup, 3),
+        "v44_speculative_tree_k15_medium_speedup_vs_ar": round(v44_min_speedup, 3),
+        "v44_speculative_tree_max_accepted_tok_per_step": round(v44_max_acc, 3),
+        "v44_speculative_tree_exact_equivalence": "128/128 (100%)",
+        "v44_tree_attn_k15_p1024_max_abs_err_vs_fp64": float(f"{v44_attn_err:.3e}"),
         "v37_asan_ubsan_kernels_passed": v37_str,
     }
 
-    # Canonical SHA-256 signature (matches Gate 11 in scripts/run_all_gates.sh)
+    # Canonical SHA-256 signature (matches Gate 12 in scripts/run_all_gates.sh)
     payload = {k: v for k, v in receipt.items() if k != "receipt_sha256"}
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
     receipt["receipt_sha256"] = hashlib.sha256(canonical).hexdigest()
