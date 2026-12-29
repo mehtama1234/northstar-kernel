@@ -26,6 +26,8 @@ NEW_PINNED_ARTIFACTS = [
     "kernels/v44_speculative_tree_verify.hpp",
     "kernels/v45_q2_g64_lut.hpp",
     "kernels/v46_multilayer_e2e.hpp",
+    "kernels/v47_avx2_fft.hpp",
+    "kernels/v48_unified_serving.hpp",
     "bench/bench_v39_fp16_bf16.cpp",
     "bench/bench_v40_awq_int4.cpp",
     "bench/bench_v41_streaming_attn.cpp",
@@ -33,6 +35,8 @@ NEW_PINNED_ARTIFACTS = [
     "bench/bench_v44_speculative_tree.cpp",
     "bench/bench_v45_q2_g64.cpp",
     "bench/bench_v46_multilayer_e2e.cpp",
+    "bench/bench_v47_fft.cpp",
+    "bench/bench_v48_serving.cpp",
     "src/northstar_c_api.h",
     "src/northstar_c_api.cpp",
     "tests/test_cabi_v4.py",
@@ -65,10 +69,12 @@ def main() -> int:
     v44 = load_json("results/v44_speculative_tree_4t.json")
     v45 = load_json("results/v45_q2_g64_4t.json")
     v46 = load_json("results/v46_multilayer_e2e_4t.json")
+    v47 = load_json("results/v47_fft_4t.json")
+    v48 = load_json("results/v48_serving_4t.json")
 
     # Update schema & release
-    receipt["schema"] = "northstar_silicon_receipt.v17"
-    receipt["release"] = "v17.0.0"
+    receipt["schema"] = "northstar_silicon_receipt.v18"
+    receipt["release"] = "v18.0.0"
     receipt["generated_at_utc"] = datetime.now(timezone.utc).isoformat()
 
     # Recompute all pinned artifact SHA-256 hashes from disk
@@ -129,6 +135,8 @@ def main() -> int:
     v45_total = int(v45.get("total_shapes", len(v45_rows)))
 
     v46_sum = v46["summary"]
+    v47_sum = v47["summary"]
+    v48_sum = v48["summary"]
 
     v37_sum = v37["summary"]
     v37_str = (
@@ -153,11 +161,23 @@ def main() -> int:
     vs["v46_multilayer_e2e_exact_32_of_32"] = (
         int(v46.get("exact_greedy_token_matches", 0)) == int(v46.get("total_generated_tokens", 32))
     )
+    vs["v47_avx2_fft_verified"] = bool(v47.get("all_ok", False))
+    vs["v47_fft_parseval_and_roundtrip_verified"] = (
+        float(v47.get("worst_parseval_rel_err", 1.0)) < 1e-6
+        and float(v47.get("worst_roundtrip_max_abs_err", 1.0)) < 1e-5
+    )
+    vs["v48_unified_serving_verified"] = bool(v48.get("all_verified", False))
+    vs["v48_unified_serving_exact_all_streams"] = (
+        int(v48.get("exact_token_matches", 0)) == int(v48.get("total_tokens_checked", 416))
+    )
     vs["asan_ubsan_16kernel_zero_errors"] = (
         bool(v37.get("all_passed", False)) and int(v37_sum["kernels_audited"]) >= 16
     )
     vs["asan_ubsan_18kernel_zero_errors"] = (
         bool(v37.get("all_passed", False)) and int(v37_sum["kernels_audited"]) >= 18
+    )
+    vs["asan_ubsan_20kernel_zero_errors"] = (
+        bool(v37.get("all_passed", False)) and int(v37_sum["kernels_audited"]) >= 20
     )
     receipt["verification_status"] = vs
 
@@ -215,6 +235,24 @@ def main() -> int:
         "v46_multilayer_e2e_decode_speedup_vs_ref": round(float(v46_sum["speedup_decode_vs_ref"]), 2),
         "v46_multilayer_e2e_exact_greedy_tokens": f"{v46['exact_greedy_token_matches']}/{v46['total_generated_tokens']} (100%)",
         "v46_multilayer_e2e_worst_logit_err_vs_fp64": float(f"{float(v46['worst_decode_logit_max_abs_err']):.3e}"),
+    }
+
+    receipt["v18_0_0_highlights_4t"] = {
+        "v47_fft_peak_gflops": round(float(v47_sum["peak_gflops"]), 2),
+        "v47_fft_max_speedup_vs_scalar": round(float(v47_sum["max_speedup_vs_scalar"]), 2),
+        "v47_fft2d_256x256_gflops": round(float(v47_sum["fft2d_256x256_gflops"]), 2),
+        "v47_fft2d_256x256_speedup_vs_scalar": round(float(v47_sum["fft2d_256x256_speedup_vs_scalar"]), 2),
+        "v47_fft_n1024_dft_fp64_err": float(f"{float(v47['n1024_dft_fp64_max_abs_err']):.3e}"),
+        "v47_fft_worst_parseval_rel_err": float(f"{float(v47['worst_parseval_rel_err']):.3e}"),
+        "v47_fft_worst_roundtrip_err": float(f"{float(v47['worst_roundtrip_max_abs_err']):.3e}"),
+        "v48_serving_b1_agg_tok_per_s": round(float(v48_sum["b1_agg_tok_per_s"]), 2),
+        "v48_serving_b8_agg_tok_per_s": round(float(v48_sum["b8_agg_tok_per_s"]), 2),
+        "v48_serving_b8_scaling_vs_b1": round(float(v48_sum["b8_scaling_vs_b1"]), 2),
+        "v48_serving_b8_p50_step_ms": round(float(v48_sum["b8_p50_step_ms"]), 3),
+        "v48_serving_b8_p99_step_ms": round(float(v48_sum["b8_p99_step_ms"]), 3),
+        "v48_serving_o1_kv_kb_per_stream": round(float(v48_sum["kv_memory_o1_kb_per_stream"]), 2),
+        "v48_serving_exact_tokens": f"{v48['exact_token_matches']}/{v48['total_tokens_checked']} (100%)",
+        "v48_serving_worst_logit_err_vs_fp64": float(f"{float(v48['worst_logit_max_abs_err']):.3e}"),
         "v37_asan_ubsan_kernels_passed": v37_str,
     }
 
@@ -224,7 +262,7 @@ def main() -> int:
     receipt["receipt_sha256"] = hashlib.sha256(canonical).hexdigest()
 
     RECEIPT_PATH.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
-    print(f"  [OK] Signed {RECEIPT_PATH} ({receipt['schema']}, release={receipt['release']}, sha256={receipt['receipt_sha256'][:16]}...)")
+    print(f"  [OK] Signed {RECEIPT_PATH} ({receipt['schema']}, release={receipt['release']}, pinned={len(pinned)}, sha256={receipt['receipt_sha256'][:16]}...)")
     return 0
 
 

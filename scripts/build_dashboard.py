@@ -72,6 +72,8 @@ OPTIONAL_SPECS: list[tuple[str, str, str, list[str]]] = [
     ("v44", "v43-v44", "v44_speculative_tree_verify", ["v44_speculative_tree_4t.json"]),
     ("v45", "v45-v46", "v45_q2_g64_lut", ["v45_q2_g64_4t.json"]),
     ("v46", "v45-v46", "v46_multilayer_e2e", ["v46_multilayer_e2e_4t.json"]),
+    ("v47", "v47-v48", "v47_avx2_fft", ["v47_fft_4t.json"]),
+    ("v48", "v47-v48", "v48_unified_serving", ["v48_serving_4t.json"]),
 ]
 
 OPTIONAL_FILES = [spec[3][0] for spec in OPTIONAL_SPECS]
@@ -426,6 +428,20 @@ def extract_optional_milestone_rows(
                     f"{fmt_num(item['tok_per_s'], 2)} tok/s · "
                     f"{fmt_num(item.get('speedup_vs_ref'), 2)}x vs FP64 ref · "
                     f"max_err {item.get('max_abs_err', 0):.2e}{tok_str}"
+                )
+            elif milestone == "v47" and item.get("gflops") is not None:
+                notes = (
+                    f"{fmt_num(item['gflops'], 2)} GF/s · "
+                    f"{fmt_num(item.get('speedup_vs_scalar'), 2)}x vs scalar · "
+                    f"Parseval {item.get('parseval_rel_err', 0):.2e} · "
+                    f"RT {item.get('roundtrip_max_abs_err', 0):.2e}"
+                )
+            elif milestone == "v48" and item.get("tok_per_s") is not None:
+                notes = (
+                    f"B={item.get('batch_size', 1)} · {fmt_num(item['tok_per_s'], 2)} agg tok/s · "
+                    f"p50/p99 {fmt_num(item.get('p50_step_ms'), 2)}/{fmt_num(item.get('p99_step_ms'), 2)} ms · "
+                    f"Exact {item.get('exact_tokens', 0)}/{item.get('total_tokens', 0)} tok · "
+                    f"O(1) KV {fmt_num(item.get('kv_kb_total'), 1)} KB"
                 )
             elif milestone == "v28" and "gcc_ms" in item and "clang_ms" in item:
                 notes = (
@@ -1244,6 +1260,7 @@ def build_payload() -> dict[str, Any]:
         "has_v38_v42": "v38-v42" in present_cats,
         "has_v43_v44": "v43-v44" in present_cats,
         "has_v45_v46": "v45-v46" in present_cats,
+        "has_v47_v48": "v47-v48" in present_cats,
         "inventory": inventory,
     }
 
@@ -1518,7 +1535,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <section class="panel" aria-label="Filterable Kernel Leaderboard">
     <div class="panel-head">
       <div>
-        <h2 class="panel-title">Verified Kernel Milestone Leaderboard (v0–v46)</h2>
+        <h2 class="panel-title">Verified Kernel Milestone Leaderboard (v0–v48)</h2>
         <p class="panel-sub" id="row-count-label">Loading verified rows…</p>
       </div>
       <div class="tabs" id="cat-tabs">
@@ -1655,6 +1672,7 @@ const DATA = __DASHBOARD_DATA__;
     [DATA.has_v38_v42, "v38-v42", "v38–v42 RAG/FP16/AWQ/StreamingLLM/C-ABI-v4"],
     [DATA.has_v43_v44, "v43-v44", "v43–v44 FP8-SwiGLU/SpecTree"],
     [DATA.has_v45_v46, "v45-v46", "v45–v46 Q2-G64/4L-E2E"],
+    [DATA.has_v47_v48, "v47-v48", "v47–v48 Spectral-FFT/Serving"],
   ];
   optTabs.forEach(([enabled, cat, label]) => {
     if (!enabled) return;
