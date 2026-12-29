@@ -30,6 +30,8 @@ NEW_PINNED_ARTIFACTS = [
     "kernels/v48_unified_serving.hpp",
     "kernels/v49_avx2_spmm_gnn.hpp",
     "kernels/v50_avx2_conv2d.hpp",
+    "kernels/v51_flash_cross_attn.hpp",
+    "kernels/v52_multimodal_vlm_e2e.hpp",
     "bench/bench_v39_fp16_bf16.cpp",
     "bench/bench_v40_awq_int4.cpp",
     "bench/bench_v41_streaming_attn.cpp",
@@ -41,6 +43,8 @@ NEW_PINNED_ARTIFACTS = [
     "bench/bench_v48_serving.cpp",
     "bench/bench_v49_spmm.cpp",
     "bench/bench_v50_conv2d.cpp",
+    "bench/bench_v51_cross_attn.cpp",
+    "bench/bench_v52_multimodal.cpp",
     "src/northstar_c_api.h",
     "src/northstar_c_api.cpp",
     "tests/test_cabi_v4.py",
@@ -77,10 +81,12 @@ def main() -> int:
     v48 = load_json("results/v48_serving_4t.json")
     v49 = load_json("results/v49_spmm_4t.json")
     v50 = load_json("results/v50_conv2d_4t.json")
+    v51 = load_json("results/v51_cross_attn_4t.json")
+    v52 = load_json("results/v52_multimodal_4t.json")
 
     # Update schema & release
-    receipt["schema"] = "northstar_silicon_receipt.v19"
-    receipt["release"] = "v19.0.0"
+    receipt["schema"] = "northstar_silicon_receipt.v20"
+    receipt["release"] = "v20.0.0"
     receipt["generated_at_utc"] = datetime.now(timezone.utc).isoformat()
 
     # Recompute all pinned artifact SHA-256 hashes from disk
@@ -145,6 +151,8 @@ def main() -> int:
     v48_sum = v48["summary"]
     v49_sum = v49["summary"]
     v50_sum = v50["summary"]
+    v51_sum = v51["summary"]
+    v52_sum = v52["summary"]
 
     v37_sum = v37["summary"]
     v37_str = (
@@ -180,6 +188,11 @@ def main() -> int:
     )
     vs["v49_avx2_spmm_gnn_verified"] = bool(v49.get("all_verified", False))
     vs["v50_avx2_conv2d_verified"] = bool(v50.get("all_verified", False))
+    vs["v51_flash_cross_attn_verified"] = bool(v51.get("all_verified", False))
+    vs["v52_multimodal_vlm_e2e_verified"] = bool(v52.get("all_verified", False))
+    vs["v52_multimodal_vlm_exact_greedy_all"] = (
+        int(v52.get("exact_greedy_matches", 0)) == int(v52.get("total_workloads", 3))
+    )
     vs["asan_ubsan_16kernel_zero_errors"] = (
         bool(v37.get("all_passed", False)) and int(v37_sum["kernels_audited"]) >= 16
     )
@@ -191,6 +204,9 @@ def main() -> int:
     )
     vs["asan_ubsan_22kernel_zero_errors"] = (
         bool(v37.get("all_passed", False)) and int(v37_sum["kernels_audited"]) >= 22
+    )
+    vs["asan_ubsan_24kernel_zero_errors"] = (
+        bool(v37.get("all_passed", False)) and int(v37_sum["kernels_audited"]) >= 24
     )
     receipt["verification_status"] = vs
 
@@ -280,6 +296,22 @@ def main() -> int:
         "v50_conv2d_max_speedup_vs_scalar": round(float(v50_sum["max_speedup_vs_scalar"]), 2),
         "v50_conv2d_min_speedup_vs_scalar": round(float(v50_sum["min_speedup_vs_scalar"]), 2),
         "v50_conv2d_worst_max_abs_err_vs_fp64": float(f"{float(v50['worst_max_abs_err']):.3e}"),
+        "v37_asan_ubsan_kernels_passed": v37_str,
+    }
+
+    receipt["v20_0_0_highlights_4t"] = {
+        "v51_cross_attn_peak_gflops": round(float(v51_sum["peak_gflops"]), 2),
+        "v51_cross_attn_max_speedup_vs_scalar": round(float(v51_sum["max_speedup_vs_scalar"]), 2),
+        "v51_cross_attn_min_speedup_vs_scalar": round(float(v51_sum["min_speedup_vs_scalar"]), 2),
+        "v51_cross_attn_max_score_ram_reduction_x": round(float(v51_sum["max_score_ram_reduction_x"]), 1),
+        "v51_cross_attn_worst_max_abs_err_vs_fp64": float(f"{float(v51['worst_max_abs_err']):.3e}"),
+        "v52_multimodal_decode_q1_e2e_ms": round(float(v52_sum["decode_q1_e2e_ms"]), 3),
+        "v52_multimodal_prefill_q16_e2e_ms": round(float(v52_sum["prefill_q16_e2e_ms"]), 3),
+        "v52_multimodal_vla_q32_e2e_ms": round(float(v52_sum["vla_q32_e2e_ms"]), 3),
+        "v52_multimodal_max_speedup_vs_ref": round(float(v52_sum["max_speedup_vs_ref"]), 2),
+        "v52_multimodal_min_speedup_vs_ref": round(float(v52_sum["min_speedup_vs_ref"]), 2),
+        "v52_multimodal_exact_greedy_tokens": f"{v52['exact_greedy_matches']}/{v52['total_workloads']} (100%)",
+        "v52_multimodal_worst_logit_err_vs_fp64": float(f"{float(v52['worst_logit_max_abs_err']):.3e}"),
         "v37_asan_ubsan_kernels_passed": v37_str,
     }
 

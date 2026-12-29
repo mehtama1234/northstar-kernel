@@ -21,7 +21,7 @@ echo "=== [Gate 4/12] v42 Unified C ABI v4.0 End-to-End Test (ctypes vs FP64) ==
 python3 tests/test_cabi_v4.py
 
 echo "=== [Gate 5/12] Unified Python CLI (info + verify) & pyproject.toml ==="
-python3 -c "import tomllib; p = tomllib.load(open('pyproject.toml', 'rb'))['project']; assert p['name'] == 'northstar-kernel' and p['version'] == '19.0.0'; print(f'  [OK] pyproject.toml ({p[\"name\"]} {p[\"version\"]})')"
+python3 -c "import tomllib; p = tomllib.load(open('pyproject.toml', 'rb'))['project']; assert p['name'] == 'northstar-kernel' and p['version'] == '20.0.0'; print(f'  [OK] pyproject.toml ({p[\"name\"]} {p[\"version\"]})')"
 PYTHONPATH="$ROOT/python" python3 -m northstar_kernel.cli info
 PYTHONPATH="$ROOT/python" python3 -m northstar_kernel.cli verify
 
@@ -31,7 +31,7 @@ PYTHONPATH="$ROOT/python" python3 python/tests/test_server_e2e.py
 echo "=== [Gate 7/12] Graph Fusion Compiler & Live Lowering Test ==="
 PYTHONPATH="$ROOT/python" python3 python/tests/test_graph_compiler.py
 
-echo "=== [Gate 8/12] v39..v50 4T Benchmarks (incl. v49 CSR SpMM GNN & v50 Direct 3x3 Conv2D) ==="
+echo "=== [Gate 8/12] v39..v52 4T Benchmarks (incl. v51 Flash Cross-Attention & v52 Multimodal VLM E2E) ==="
 g++ -O3 -march=native -mf16c -mfma -fopenmp -std=c++20 -Wall -Wextra -Werror \
     bench/bench_v39_fp16_bf16.cpp -lopenblas -o /tmp/bench_v39_fp16_bf16
 OMP_WAIT_POLICY=PASSIVE OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 \
@@ -87,10 +87,20 @@ g++ -O3 -march=native -mf16c -mfma -fopenmp -std=c++20 -Wall -Wextra -Werror \
 OMP_WAIT_POLICY=PASSIVE OMP_NUM_THREADS=4 \
     /tmp/bench_v50_conv2d results/v50_conv2d_4t.json
 
-echo "=== [Gate 9/12] 22-Kernel ASan + UBSan Edge-Case Memory-Safety Audit (incl. v49 CSR SpMM GNN & v50 Direct 3x3 Conv2D) ==="
+g++ -O3 -march=native -mf16c -mfma -fopenmp -std=c++20 -Wall -Wextra -Werror \
+    bench/bench_v51_cross_attn.cpp -o /tmp/bench_v51_cross_attn
+OMP_WAIT_POLICY=PASSIVE OMP_NUM_THREADS=4 \
+    /tmp/bench_v51_cross_attn results/v51_cross_attn_4t.json
+
+g++ -O3 -march=native -mf16c -mfma -fopenmp -std=c++20 -Wall -Wextra -Werror \
+    bench/bench_v52_multimodal.cpp -o /tmp/bench_v52_multimodal
+OMP_WAIT_POLICY=PASSIVE OMP_NUM_THREADS=4 \
+    /tmp/bench_v52_multimodal results/v52_multimodal_4t.json
+
+echo "=== [Gate 9/12] 24-Kernel ASan + UBSan Edge-Case Memory-Safety Audit (incl. v51 Flash Cross-Attn & v52 Multimodal VLM) ==="
 python3 scripts/run_asan_ubsan_audit.py
 
-echo "=== [Gate 10/12] Verify All 47 JSON Leaderboards ==="
+echo "=== [Gate 10/12] Verify All 49 JSON Leaderboards ==="
 for f in results/leaderboard_1t.json results/leaderboard_4t.json results/leaderboard_v4_4t.json \
          results/leaderboard_v5_4t.json results/leaderboard_attn_4t.json \
          results/leaderboard_llama3_layer_4t.json results/leaderboard_v7_paged_kv_4t.json \
@@ -113,20 +123,21 @@ for f in results/leaderboard_1t.json results/leaderboard_4t.json results/leaderb
          results/v43_fp8_swiglu_4t.json results/v44_speculative_tree_4t.json \
          results/v45_q2_g64_4t.json results/v46_multilayer_e2e_4t.json \
          results/v47_fft_4t.json results/v48_serving_4t.json \
-         results/v49_spmm_4t.json results/v50_conv2d_4t.json; do
+         results/v49_spmm_4t.json results/v50_conv2d_4t.json \
+         results/v51_cross_attn_4t.json results/v52_multimodal_4t.json; do
     python3 -m json.tool "$f" > /dev/null
     echo "  [OK] $f"
 done
 
-echo "=== [Gate 11/12] Sign Silicon Receipt (v19.0.0) & Build Zero-CDN Interactive Dashboard ==="
+echo "=== [Gate 11/12] Sign Silicon Receipt (v20.0.0) & Build Zero-CDN Interactive Dashboard ==="
 python3 scripts/generate_receipt.py
 python3 scripts/build_dashboard.py
 python3 -c "
 html = open('site/index.html', encoding='utf-8').read()
 assert len(html) > 50000, 'Dashboard too small'
 assert '<script src=\"http' not in html and '<link rel=\"stylesheet\" href=\"http' not in html, 'External CDN found!'
-assert 'v0–v50' in html, 'Dashboard missing v0–v50 heading!'
-print(f'  [OK] site/index.html ({len(html)} bytes, zero external CDNs, v0-v50)')
+assert 'v0–v52' in html, 'Dashboard missing v0–v52 heading!'
+print(f'  [OK] site/index.html ({len(html)} bytes, zero external CDNs, v0-v52)')
 "
 
 echo "=== [Gate 12/12] Verify Signed Silicon Receipt SHA-256 ==="
@@ -138,8 +149,8 @@ claimed = d['receipt_sha256']
 payload = {k: v for k, v in d.items() if k != 'receipt_sha256'}
 actual = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 assert actual == claimed, f'Mismatch: {actual} != {claimed}'
-assert len(d['pinned_artifacts_sha256']) == 84, f'Expected 84 pinned artifacts, got {len(d[\"pinned_artifacts_sha256\"])}'
-print(f'  [OK] {p} ({d[\"schema\"]}, release={d[\"release\"]}, pinned={len(d[\"pinned_artifacts_sha256\"])}/84, sha256={claimed[:16]}...)')
+assert len(d['pinned_artifacts_sha256']) == 88, f'Expected 88 pinned artifacts, got {len(d[\"pinned_artifacts_sha256\"])}'
+print(f'  [OK] {p} ({d[\"schema\"]}, release={d[\"release\"]}, pinned={len(d[\"pinned_artifacts_sha256\"])}/88, sha256={claimed[:16]}...)')
 "
 
-echo "=== ALL 12 NORTHSTAR-KERNEL v19.0.0 GATES PASSED ==="
+echo "=== ALL 12 NORTHSTAR-KERNEL v20.0.0 GATES PASSED ==="
