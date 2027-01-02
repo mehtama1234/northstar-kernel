@@ -181,6 +181,35 @@ NS_API void ns_fused_rope_kv8_append(
     float* V_scales
 );
 
+// --- v4.3 Additions (v23.0.0): v57 Chunked Mamba-2 SSD & v58 Structured 2:4 Sparse INT8 GEMM ---
+// Chunked State-Space Dual (SSD / Mamba-2, Q=64):
+//   X: [H, L, P], B: [H, L, N], C: [H, L, N], a: [H, L],
+//   D_skip: optional [H] (nullable), h_init: optional [H, N, P] (nullable),
+//   Y: [H, L, P], h_final: optional [H, N, P] (nullable)
+NS_API void ns_mamba2_ssd_chunk_fp32(
+    int H, int L, int P, int N,
+    const float* X,
+    const float* B,
+    const float* C,
+    const float* a,
+    const float* D_skip,
+    const float* h_init,
+    float* Y,
+    float* h_final
+);
+
+// Structured 2:4 Sparse INT8 Quantized MatMul (5 bits/weight = 6.4x vs FP32):
+//   X: [M, K], values: [N, K/2] int8_t, indices: [N, (K/4 + 1) / 2] uint8_t,
+//   scales: [N] float, Y: [M, N] float (K must be divisible by 4)
+NS_API void ns_sparse24_int8_gemm(
+    int M, int N, int K,
+    const float* X,
+    const int8_t* values,
+    const uint8_t* indices,
+    const float* scales,
+    float* Y
+);
+
 #ifdef __cplusplus
 } // extern "C"
 #endif

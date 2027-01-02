@@ -267,6 +267,19 @@ def _load_library() -> tuple[Path, ctypes.CDLL]:
     ]
     cdll.ns_fused_rope_kv8_append.restype = None
 
+    cdll.ns_mamba2_ssd_chunk_fp32.argtypes = [
+        ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        _FLOAT_PTR, _FLOAT_PTR, _FLOAT_PTR, _FLOAT_PTR,
+        _FLOAT_PTR, _FLOAT_PTR, _FLOAT_PTR, _FLOAT_PTR,
+    ]
+    cdll.ns_mamba2_ssd_chunk_fp32.restype = None
+
+    cdll.ns_sparse24_int8_gemm.argtypes = [
+        ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        _FLOAT_PTR, _I8_PTR, _U8_PTR, _FLOAT_PTR, _FLOAT_PTR,
+    ]
+    cdll.ns_sparse24_int8_gemm.restype = None
+
     return path, cdll
 
 
@@ -965,6 +978,83 @@ def fused_rope_kv8_append(
     return (q_out, k_out) if return_k_fp32 and k_out is not None else q_out
 
 
+def mamba2_ssd_chunk_fp32(
+    H: int,
+    L: int,
+    P: int,
+    N: int,
+    X: FloatBuffer,
+    B: FloatBuffer,
+    C: FloatBuffer,
+    a: FloatBuffer,
+    D_skip: Optional[FloatBuffer] = None,
+    h_init: Optional[FloatBuffer] = None,
+    return_final_state: bool = False,
+) -> Union[array, tuple[array, array]]:
+    """Run v57 AVX2+FMA+OpenMP Chunked State-Space Dual (SSD / Mamba-2, Q=64)."""
+    if H <= 0 or L <= 0 or P <= 0 or N <= 0:
+        raise ValueError(f"Invalid v57 SSD dimensions: H={H}, L={L}, P={P}, N={N}")
+    x_ptr, _xk = _as_f32_ptr(X, expected_len=H * L * P, name="X")
+    b_ptr, _bk = _as_f32_ptr(B, expected_len=H * L * N, name="B")
+    c_ptr, _ck = _as_f32_ptr(C, expected_len=H * L * N, name="C")
+    a_ptr, _ak = _as_f32_ptr(a, expected_len=H * L, name="a")
+    if D_skip is not None:
+        d_ptr, _dk = _as_f32_ptr(D_skip, expected_len=H, name="D_skip")
+    else:
+        d_ptr, _dk = ctypes.cast(0, _FLOAT_PTR), None
+    if h_init is not None:
+        hi_ptr, _hik = _as_f32_ptr(h_init, expected_len=H * N * P, name="h_init")
+    else:
+        hi_ptr, _hik = ctypes.cast(0, _FLOAT_PTR), None
+
+    y_out = array("f", [0.0]) * (H * L * P)
+    y_ptr = ctypes.cast(y_out.buffer_info()[0], _FLOAT_PTR)
+    if return_final_state:
+        hf_out = array("f", [0.0]) * (H * N * P)
+        hf_ptr = ctypes.cast(hf_out.buffer_info()[0], _FLOAT_PTR)
+    else:
+        hf_out = None
+        hf_ptr = ctypes.cast(0, _FLOAT_PTR)
+
+    lib.ns_mamba2_ssd_chunk_fp32(
+        H, L, P, N, x_ptr, b_ptr, c_ptr, a_ptr, d_ptr, hi_ptr, y_ptr, hf_ptr
+    )
+    return (y_out, hf_out) if return_final_state and hf_out is not None else y_out
+
+
+def sparse24_int8_gemm(
+    M: int,
+    N: int,
+    K: int,
+    X: FloatBuffer,
+    values: Union[array, bytes, bytearray, list, tuple],
+    indices: Union[array, bytes, bytearray, list, tuple],
+    scales: FloatBuffer,
+    out: Optional[FloatBuffer] = None,
+) -> FloatBuffer:
+    """Run v58 AVX2+FMA+OpenMP Structured 2:4 Sparse INT8 Quantized MatMul (5 bits/wt = 6.4x)."""
+    if M <= 0 or N <= 0 or K <= 0 or (K % 4) != 0:
+        raise ValueError(f"Invalid v58 dimensions: M={M}, N={N}, K={K} (K must be positive multiple of 4)")
+    meta_bytes = ((K // 4) + 1) // 2
+    x_ptr, _xk = _as_f32_ptr(X, expected_len=M * K, name="X")
+    s_ptr, _sk = _as_f32_ptr(scales, expected_len=N, name="scales")
+
+    val_arr = values if isinstance(values, array) and values.typecode == "b" else array("b", values)
+    if len(val_arr) != N * (K // 2):
+        raise ValueError(f"values length {len(val_arr)} != N*(K//2) ({N * (K // 2)})")
+    idx_arr = indices if isinstance(indices, array) and indices.typecode == "B" else array("B", indices)
+    if len(idx_arr) != N * meta_bytes:
+        raise ValueError(f"indices length {len(idx_arr)} != N*meta_bytes ({N * meta_bytes})")
+
+    v_ptr = ctypes.cast(val_arr.buffer_info()[0], ctypes.POINTER(ctypes.c_int8))
+    i_ptr = ctypes.cast(idx_arr.buffer_info()[0], ctypes.POINTER(ctypes.c_uint8))
+
+    y_buf = _alloc_f32(M * N) if out is None else out
+    y_ptr, _yk = _as_f32_ptr(y_buf, expected_len=M * N, name="out", writable=True)
+    lib.ns_sparse24_int8_gemm(M, N, K, x_ptr, v_ptr, i_ptr, s_ptr, y_ptr)
+    return y_buf
+
+
 __all__ = [
     "Q8_BLOCK_SIZE",
     "Q8_BLOCK_BYTES",
@@ -997,4 +1087,6 @@ __all__ = [
     "verify_spec_tree_exact",
     "flash_decode_splitk_fp32",
     "fused_rope_kv8_append",
+    "mamba2_ssd_chunk_fp32",
+    "sparse24_int8_gemm",
 ]

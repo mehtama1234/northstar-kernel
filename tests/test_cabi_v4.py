@@ -53,6 +53,8 @@ ALL_CABI_V4_SYMBOLS = [
     "ns_verify_spec_tree_exact",
     "ns_flash_decode_splitk_fp32",
     "ns_fused_rope_kv8_append",
+    "ns_mamba2_ssd_chunk_fp32",
+    "ns_sparse24_int8_gemm",
 ]
 
 
@@ -245,7 +247,7 @@ def main() -> int:
     abi = int(lib.ns_abi_version())
     threads = int(lib.ns_num_threads())
     missing = [s for s in ALL_CABI_V4_SYMBOLS if not hasattr(lib, s)]
-    assert ver == "4.2.0", f"Expected ns_version=='4.2.0', got {ver!r}"
+    assert ver == "4.3.0", f"Expected ns_version=='4.3.0', got {ver!r}"
     assert abi == 4, f"Expected ns_abi_version==4, got {abi}"
     assert not missing, f"Missing C ABI v4.0 symbols: {missing}"
 
@@ -378,7 +380,7 @@ def main() -> int:
     sys.path.insert(0, str(ROOT / "python"))
     import northstar_kernel as nk  # noqa: E402
 
-    assert nk.version() == "4.2.0" and nk.abi_version() == 4
+    assert nk.version() == "4.3.0" and nk.abi_version() == 4
     w_q8 = nk.quantize_q8_0(4, 64, _rand_f32(4 * 64, seed=99))
     y_q8 = nk.q8_matmul_fast(1, 4, 64, _rand_f32(64, seed=100), w_q8)
     assert len(y_q8) == 4 and all(math.isfinite(v) for v in y_q8)
@@ -580,6 +582,95 @@ def main() -> int:
         "symbol": "ns_fused_rope_kv8_append",
         "shapes": ["M=3,H=4,KVH=2,HD=22,pos=7"],
         "max_abs_err_vs_fp64": float(f"{kv8_err:.3e}"),
+        "tolerance": 1e-5,
+        "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+        "passed": True,
+    })
+
+    # 9. C ABI v4.3 checks: v57 Chunked Mamba-2 SSD & v58 Structured 2:4 Sparse INT8 GEMM
+    t0 = time.perf_counter()
+    H_s, L_s, P_s, N_s = 3, 73, 19, 13
+    X_s = _rand_f32(H_s * L_s * P_s, seed=5711, scale=0.35)
+    B_s = _rand_f32(H_s * L_s * N_s, seed=5712, scale=0.2)
+    C_s = _rand_f32(H_s * L_s * N_s, seed=5713, scale=0.2)
+    a_s = array("f", [0.91 + 0.06 * ((i * 5) % 13) / 13.0 for i in range(H_s * L_s)])
+    D_s = _rand_f32(H_s, seed=5714, scale=0.4)
+    hi_s = _rand_f32(H_s * N_s * P_s, seed=5715, scale=0.15)
+    Y_s, hf_s = nk.mamba2_ssd_chunk_fp32(
+        H_s, L_s, P_s, N_s, X_s, B_s, C_s, a_s, D_skip=D_s, h_init=hi_s, return_final_state=True
+    )
+    ref_ys = [0.0] * (H_s * L_s * P_s)
+    ref_hfs = [0.0] * (H_s * N_s * P_s)
+    for h in range(H_s):
+        st = [float(hi_s[h * N_s * P_s + i]) for i in range(N_s * P_s)]
+        dh = float(D_s[h])
+        for t in range(L_s):
+            at = float(a_s[h * L_s + t])
+            xb = (h * L_s + t) * P_s
+            bcb = (h * L_s + t) * N_s
+            ya = [dh * float(X_s[xb + p]) for p in range(P_s)]
+            for n in range(N_s):
+                bt = float(B_s[bcb + n])
+                ct = float(C_s[bcb + n])
+                for p in range(P_s):
+                    sn = at * st[n * P_s + p] + bt * float(X_s[xb + p])
+                    st[n * P_s + p] = sn
+                    ya[p] += ct * sn
+            for p in range(P_s):
+                ref_ys[xb + p] = ya[p]
+        for i in range(N_s * P_s):
+            ref_hfs[h * N_s * P_s + i] = st[i]
+    ys_err, ys_fin = _max_abs_err(Y_s, ref_ys)
+    hf_err, hf_fin = _max_abs_err(hf_s, ref_hfs)
+    ssd_err = max(ys_err, hf_err)
+    assert ys_fin and hf_fin and ssd_err < 1e-5, f"ns_mamba2_ssd_chunk_fp32 err={ssd_err}"
+    checks.append({
+        "symbol": "ns_mamba2_ssd_chunk_fp32",
+        "shapes": ["H=3,L=73,P=19,N=13,Q=64 (h_init+h_final)"],
+        "max_abs_err_vs_fp64": float(f"{ssd_err:.3e}"),
+        "tolerance": 1e-5,
+        "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+        "passed": True,
+    })
+
+    t0 = time.perf_counter()
+    M_sp, N_sp, K_sp = 19, 17, 36
+    ng_sp = K_sp // 4
+    mb_sp = (ng_sp + 1) // 2
+    X_sp = _rand_f32(M_sp * K_sp, seed=5811, scale=0.4)
+    vals_sp = array("b", [0]) * (N_sp * (K_sp // 2))
+    idxs_sp = array("B", [0]) * (N_sp * mb_sp)
+    sc_sp = array("f", [0.004 + 0.001 * (n % 5) for n in range(N_sp)])
+    rng_sp = random.Random(5812)
+    vpairs = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)]
+    for n in range(N_sp):
+        for g in range(ng_sp):
+            p0, p1 = vpairs[(n * 7 + g * 5) % len(vpairs)]
+            nib = (p0 & 3) | ((p1 & 3) << 2)
+            if (g & 1) == 0:
+                idxs_sp[n * mb_sp + (g >> 1)] |= nib
+            else:
+                idxs_sp[n * mb_sp + (g >> 1)] |= (nib << 4)
+            vals_sp[n * (K_sp // 2) + 2 * g + 0] = rng_sp.randint(-127, 127)
+            vals_sp[n * (K_sp // 2) + 2 * g + 1] = rng_sp.randint(-127, 127)
+    Y_sp = nk.sparse24_int8_gemm(M_sp, N_sp, K_sp, X_sp, vals_sp, idxs_sp, sc_sp)
+    ref_sp = [0.0] * (M_sp * N_sp)
+    for m in range(M_sp):
+        for n in range(N_sp):
+            acc = 0.0
+            for g in range(ng_sp):
+                byte = idxs_sp[n * mb_sp + (g >> 1)]
+                nib = (byte & 0x0F) if (g & 1) == 0 else (byte >> 4)
+                p0, p1 = nib & 3, (nib >> 2) & 3
+                acc += float(X_sp[m * K_sp + 4 * g + p0]) * float(vals_sp[n * (K_sp // 2) + 2 * g + 0])
+                acc += float(X_sp[m * K_sp + 4 * g + p1]) * float(vals_sp[n * (K_sp // 2) + 2 * g + 1])
+            ref_sp[m * N_sp + n] = acc * float(sc_sp[n])
+    sp_err, sp_fin = _max_abs_err(Y_sp, ref_sp)
+    assert sp_fin and sp_err < 1e-5, f"ns_sparse24_int8_gemm err={sp_err}"
+    checks.append({
+        "symbol": "ns_sparse24_int8_gemm",
+        "shapes": ["M=19,N=17,K=36 (5-bit 2:4 INT8)"],
+        "max_abs_err_vs_fp64": float(f"{sp_err:.3e}"),
         "tolerance": 1e-5,
         "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
         "passed": True,

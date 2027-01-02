@@ -19,6 +19,8 @@
 #include "../kernels/v54_spec_tree_attn.hpp"
 #include "../kernels/v55_flash_decode_splitk.hpp"
 #include "../kernels/v56_fused_rope_kv8.hpp"
+#include "../kernels/v57_mamba2_ssd_chunk.hpp"
+#include "../kernels/v58_sparse24_int8_gemm.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -30,7 +32,7 @@
 extern "C" {
 
 NS_API const char* ns_version(void) {
-    return "4.2.0";
+    return "4.3.0";
 }
 
 NS_API int ns_abi_version(void) {
@@ -515,6 +517,46 @@ NS_API void ns_fused_rope_kv8_append(
         X_q, X_k, X_v, W_q, W_k, cos_table, sin_table,
         eps, cache_pos, max_seq,
         Q_out, K_out_fp32, K_cache_i8, K_scales, V_cache_i8, V_scales
+    );
+}
+
+// ============================================================================
+// C ABI v4.3 Additions (v23.0.0): v57 Chunked Mamba-2 SSD & v58 Sparse 2:4 INT8
+// ============================================================================
+
+NS_API void ns_mamba2_ssd_chunk_fp32(
+    int H, int L, int P, int N,
+    const float* X,
+    const float* B,
+    const float* C,
+    const float* a,
+    const float* D_skip,
+    const float* h_init,
+    float* Y,
+    float* h_final
+) {
+    if (H <= 0 || L <= 0 || P <= 0 || N <= 0 || !X || !B || !C || !a || !Y) {
+        return;
+    }
+    northstar::kernels::v57::mamba2_ssd_chunk_fp32_avx2_omp(
+        H, L, P, N, X, B, C, a, D_skip, h_init, Y, h_final
+    );
+}
+
+NS_API void ns_sparse24_int8_gemm(
+    int M, int N, int K,
+    const float* X,
+    const int8_t* values,
+    const uint8_t* indices,
+    const float* scales,
+    float* Y
+) {
+    if (M <= 0 || N <= 0 || K <= 0 || (K % 4) != 0 ||
+        !X || !values || !indices || !scales || !Y) {
+        return;
+    }
+    northstar::kernels::v58::sparse24_int8_gemm_avx2_omp(
+        M, N, K, X, values, indices, scales, Y
     );
 }
 

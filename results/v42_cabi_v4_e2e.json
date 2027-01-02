@@ -1,10 +1,10 @@
 {
   "kernel": "v42_cabi_v4_e2e",
   "library_path": "/home/antigravity/northstar-kernel/lib/libnorthstar_kernel.so",
-  "ns_version": "4.2.0",
+  "ns_version": "4.3.0",
   "ns_abi_version": 4,
   "omp_threads": 4,
-  "exported_symbols_count": 27,
+  "exported_symbols_count": 29,
   "exported_symbols": [
     "ns_version",
     "ns_abi_version",
@@ -32,7 +32,9 @@
     "ns_spec_tree_attn_flash",
     "ns_verify_spec_tree_exact",
     "ns_flash_decode_splitk_fp32",
-    "ns_fused_rope_kv8_append"
+    "ns_fused_rope_kv8_append",
+    "ns_mamba2_ssd_chunk_fp32",
+    "ns_sparse24_int8_gemm"
   ],
   "v3_backwards_compatible": true,
   "all_passed": true,
@@ -45,7 +47,7 @@
       ],
       "max_abs_err_vs_fp64": 1.006e-06,
       "tolerance": 1e-05,
-      "elapsed_ms": 14.202,
+      "elapsed_ms": 14.086,
       "passed": true
     },
     {
@@ -56,7 +58,7 @@
       ],
       "max_abs_err_vs_fp64": 6.752e-07,
       "tolerance": 1e-05,
-      "elapsed_ms": 14.13,
+      "elapsed_ms": 14.03,
       "passed": true
     },
     {
@@ -67,7 +69,7 @@
       ],
       "max_abs_err_vs_fp64": 8.445e-07,
       "tolerance": 0.0001,
-      "elapsed_ms": 22.716,
+      "elapsed_ms": 22.352,
       "passed": true
     },
     {
@@ -77,7 +79,7 @@
       ],
       "max_abs_err_vs_fp64": 6.268e-08,
       "tolerance": 1e-05,
-      "elapsed_ms": 207.958,
+      "elapsed_ms": 166.431,
       "passed": true
     },
     {
@@ -87,7 +89,7 @@
       ],
       "max_abs_err_vs_fp64": 3.91e-09,
       "tolerance": 1e-05,
-      "elapsed_ms": 6.71,
+      "elapsed_ms": 7.029,
       "passed": true
     },
     {
@@ -97,7 +99,7 @@
       ],
       "max_abs_err_vs_fp64": 3.127e-08,
       "tolerance": 1e-05,
-      "elapsed_ms": 7.902,
+      "elapsed_ms": 8.32,
       "passed": true
     },
     {
@@ -107,7 +109,7 @@
       ],
       "max_abs_err_vs_fp64": 0.0,
       "tolerance": 0.0,
-      "elapsed_ms": 0.081,
+      "elapsed_ms": 0.109,
       "passed": true
     },
     {
@@ -117,7 +119,7 @@
       ],
       "max_abs_err_vs_fp64": 1.504e-08,
       "tolerance": 1e-05,
-      "elapsed_ms": 9.47,
+      "elapsed_ms": 9.146,
       "passed": true
     },
     {
@@ -127,9 +129,29 @@
       ],
       "max_abs_err_vs_fp64": 2.05e-07,
       "tolerance": 1e-05,
-      "elapsed_ms": 0.82,
+      "elapsed_ms": 0.892,
+      "passed": true
+    },
+    {
+      "symbol": "ns_mamba2_ssd_chunk_fp32",
+      "shapes": [
+        "H=3,L=73,P=19,N=13,Q=64 (h_init+h_final)"
+      ],
+      "max_abs_err_vs_fp64": 5.625e-08,
+      "tolerance": 1e-05,
+      "elapsed_ms": 22.459,
+      "passed": true
+    },
+    {
+      "symbol": "ns_sparse24_int8_gemm",
+      "shapes": [
+        "M=19,N=17,K=36 (5-bit 2:4 INT8)"
+      ],
+      "max_abs_err_vs_fp64": 1.285e-07,
+      "tolerance": 1e-05,
+      "elapsed_ms": 4.907,
       "passed": true
     }
   ],
-  "generated_at_utc": "2027-01-02T01:21:05.981598+00:00"
+  "generated_at_utc": "2027-01-02T04:10:37.148420+00:00"
 }

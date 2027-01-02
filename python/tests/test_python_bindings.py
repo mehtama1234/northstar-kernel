@@ -287,7 +287,7 @@ def test_version_and_threads() -> None:
     ver = nk.version()
     abi = nk.abi_version()
     threads = nk.num_threads()
-    assert ver == "4.2.0", f"Expected version 4.2.0, got {ver!r}"
+    assert ver == "4.3.0", f"Expected version 4.3.0, got {ver!r}"
     assert abi == 4, f"Expected ABI version 4, got {abi!r}"
     assert threads >= 1, f"Expected >= 1 OpenMP thread, got {threads}"
     print(f"[PASS] ns_version={ver}, ns_abi_version={abi}, ns_num_threads={threads}, lib={nk.lib_path()}")
@@ -721,6 +721,84 @@ def test_flash_decode_splitk_and_fused_rope_kv8() -> None:
     print(f"[PASS] v55 flash_decode_splitk_fp32 (err={ae:.2e}) & v56 fused_rope_kv8_append (q={ae_q:.2e}, k={ae_k:.2e})")
 
 
+def test_mamba2_ssd_chunk_and_sparse24_int8() -> None:
+    # 1) v57 Chunked Mamba-2 SSD (odd H=3, L=73, P=19, N=13 with D_skip + h_init)
+    H, L, P, N = 3, 73, 19, 13
+    X = _rand_f32(H * L * P, seed=5701, scale=0.35)
+    B = _rand_f32(H * L * N, seed=5702, scale=0.2)
+    C = _rand_f32(H * L * N, seed=5703, scale=0.2)
+    a = array("f", [0.92 + 0.05 * ((i * 7) % 11) / 11.0 for i in range(H * L)])
+    D_skip = _rand_f32(H, seed=5704, scale=0.4)
+    h_init = _rand_f32(H * N * P, seed=5705, scale=0.15)
+
+    Y_got, hf_got = nk.mamba2_ssd_chunk_fp32(
+        H, L, P, N, X, B, C, a, D_skip=D_skip, h_init=h_init, return_final_state=True
+    )
+
+    Y_ref = [0.0] * (H * L * P)
+    hf_ref = [0.0] * (H * N * P)
+    for h in range(H):
+        st = [float(h_init[h * N * P + i]) for i in range(N * P)]
+        dh = float(D_skip[h])
+        for t in range(L):
+            at = float(a[h * L + t])
+            xb = (h * L + t) * P
+            bcb = (h * L + t) * N
+            y_acc = [dh * float(X[xb + p]) for p in range(P)]
+            for n in range(N):
+                bt = float(B[bcb + n])
+                ct = float(C[bcb + n])
+                for p in range(P):
+                    s_new = at * st[n * P + p] + bt * float(X[xb + p])
+                    st[n * P + p] = s_new
+                    y_acc[p] += ct * s_new
+            for p in range(P):
+                Y_ref[xb + p] = y_acc[p]
+        for i in range(N * P):
+            hf_ref[h * N * P + i] = st[i]
+
+    ae_y, _, _, _ = _metrics(Y_got, Y_ref)
+    ae_h, _, _, _ = _metrics(hf_got, hf_ref)
+    assert max(ae_y, ae_h) < 1e-5, f"mamba2_ssd_chunk_fp32 err: y={ae_y}, h={ae_h}"
+
+    # 2) v58 Structured 2:4 Sparse INT8 MatMul (odd M=19, N=17, K=36)
+    M, Ns, Ks = 19, 17, 36
+    ng = Ks // 4
+    meta_bytes = (ng + 1) // 2
+    Xs = _rand_f32(M * Ks, seed=5801, scale=0.4)
+    vals = array("b", [0]) * (Ns * (Ks // 2))
+    idxs = array("B", [0]) * (Ns * meta_bytes)
+    scales = array("f", [0.005 + 0.001 * (n % 7) for n in range(Ns)])
+    rng = random.Random(5802)
+    valid_pairs = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)]
+    for n in range(Ns):
+        for g in range(ng):
+            p0, p1 = valid_pairs[(n * 5 + g * 3) % len(valid_pairs)]
+            nib = (p0 & 3) | ((p1 & 3) << 2)
+            if (g & 1) == 0:
+                idxs[n * meta_bytes + (g >> 1)] |= nib
+            else:
+                idxs[n * meta_bytes + (g >> 1)] |= (nib << 4)
+            vals[n * (Ks // 2) + 2 * g + 0] = rng.randint(-127, 127)
+            vals[n * (Ks // 2) + 2 * g + 1] = rng.randint(-127, 127)
+
+    Ys_got = nk.sparse24_int8_gemm(M, Ns, Ks, Xs, vals, idxs, scales)
+    Ys_ref = [0.0] * (M * Ns)
+    for m in range(M):
+        for n in range(Ns):
+            acc = 0.0
+            for g in range(ng):
+                byte = idxs[n * meta_bytes + (g >> 1)]
+                nib = (byte & 0x0F) if (g & 1) == 0 else (byte >> 4)
+                p0, p1 = nib & 3, (nib >> 2) & 3
+                acc += float(Xs[m * Ks + 4 * g + p0]) * float(vals[n * (Ks // 2) + 2 * g + 0])
+                acc += float(Xs[m * Ks + 4 * g + p1]) * float(vals[n * (Ks // 2) + 2 * g + 1])
+            Ys_ref[m * Ns + n] = acc * float(scales[n])
+    ae_s, _, _, _ = _metrics(Ys_got, Ys_ref)
+    assert ae_s < 1e-5, f"sparse24_int8_gemm err={ae_s}"
+    print(f"[PASS] v57 mamba2_ssd_chunk_fp32 (y={ae_y:.2e}, h={ae_h:.2e}) & v58 sparse24_int8_gemm (err={ae_s:.2e})")
+
+
 def main() -> None:
     test_version_and_threads()
     test_quantize_q8_and_q4()
@@ -733,6 +811,7 @@ def main() -> None:
     test_mamba2_step_decode()
     test_avx2_topk_topp_sample()
     test_flash_decode_splitk_and_fused_rope_kv8()
+    test_mamba2_ssd_chunk_and_sparse24_int8()
     test_validation_guards()
     bench_decode_latency()
     print("\nALL PYTHON BINDING TESTS PASSED (100%).")
