@@ -210,6 +210,38 @@ NS_API void ns_sparse24_int8_gemm(
     float* Y
 );
 
+// --- v4.4 Additions (v24.0.0): v59 Chunked GLA & v60 Paged INT4 Group-32 KV-Cache Decode ---
+// Chunked Gated Linear Attention (GLA / RetNet, Q=64):
+//   Q: [H, L, D_k], K: [H, L, D_k], V: [H, L, D_v], G: [H, L, D_k],
+//   S_init: optional [H, D_k, D_v] (nullable), O: [H, L, D_v],
+//   S_final: optional [H, D_k, D_v] (nullable)
+NS_API void ns_gla_chunk_attn_fp32(
+    int H, int L, int D_k, int D_v,
+    const float* Q,
+    const float* K,
+    const float* V,
+    const float* G,
+    const float* S_init,
+    float* O,
+    float* S_final
+);
+
+// Paged INT4 Group-32 KV-Cache GQA Decode (block_size=16, 6.4x RAM compression vs FP32):
+//   block_table: [ceil(L_kv / 16)] int32_t
+//   Q: [H, HD], O: [H, HD]
+//   K_blocks_q4, V_blocks_q4: [num_blocks, KVH, 16, ((HD + 31) / 32) * 16] uint8_t
+//   K_scales,    V_scales:    [num_blocks, KVH, 16,  (HD + 31) / 32]       float
+NS_API void ns_paged_kv4_decode_gqa(
+    int H, int KVH, int L_kv, int HD, int num_blocks,
+    const int32_t* block_table,
+    const float* Q,
+    const uint8_t* K_blocks_q4,
+    const float* K_scales,
+    const uint8_t* V_blocks_q4,
+    const float* V_scales,
+    float* O
+);
+
 #ifdef __cplusplus
 } // extern "C"
 #endif

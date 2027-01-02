@@ -21,6 +21,8 @@
 #include "../kernels/v56_fused_rope_kv8.hpp"
 #include "../kernels/v57_mamba2_ssd_chunk.hpp"
 #include "../kernels/v58_sparse24_int8_gemm.hpp"
+#include "../kernels/v59_gla_chunk_attn.hpp"
+#include "../kernels/v60_paged_kv4_decode.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -32,7 +34,7 @@
 extern "C" {
 
 NS_API const char* ns_version(void) {
-    return "4.3.0";
+    return "4.4.0";
 }
 
 NS_API int ns_abi_version(void) {
@@ -557,6 +559,48 @@ NS_API void ns_sparse24_int8_gemm(
     }
     northstar::kernels::v58::sparse24_int8_gemm_avx2_omp(
         M, N, K, X, values, indices, scales, Y
+    );
+}
+
+// ============================================================================
+// C ABI v4.4 Additions (v24.0.0): v59 Chunked GLA & v60 Paged INT4 KV-Cache Decode
+// ============================================================================
+
+NS_API void ns_gla_chunk_attn_fp32(
+    int H, int L, int D_k, int D_v,
+    const float* Q,
+    const float* K,
+    const float* V,
+    const float* G,
+    const float* S_init,
+    float* O,
+    float* S_final
+) {
+    if (H <= 0 || L <= 0 || D_k <= 0 || D_v <= 0 || !Q || !K || !V || !G || !O) {
+        return;
+    }
+    northstar::kernels::v59::gla_chunk_attn_fp32_avx2_omp(
+        H, L, D_k, D_v, Q, K, V, G, S_init, O, S_final
+    );
+}
+
+NS_API void ns_paged_kv4_decode_gqa(
+    int H, int KVH, int L_kv, int HD, int num_blocks,
+    const int32_t* block_table,
+    const float* Q,
+    const uint8_t* K_blocks_q4,
+    const float* K_scales,
+    const uint8_t* V_blocks_q4,
+    const float* V_scales,
+    float* O
+) {
+    if (H <= 0 || KVH <= 0 || (H % KVH) != 0 || L_kv <= 0 || HD <= 0 || num_blocks <= 0 ||
+        !block_table || !Q || !K_blocks_q4 || !K_scales || !V_blocks_q4 || !V_scales || !O) {
+        return;
+    }
+    northstar::kernels::v60::paged_kv4_decode_gqa_avx2_omp(
+        H, KVH, L_kv, HD, num_blocks, block_table,
+        Q, K_blocks_q4, K_scales, V_blocks_q4, V_scales, O
     );
 }
 

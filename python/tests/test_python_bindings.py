@@ -287,7 +287,7 @@ def test_version_and_threads() -> None:
     ver = nk.version()
     abi = nk.abi_version()
     threads = nk.num_threads()
-    assert ver == "4.3.0", f"Expected version 4.3.0, got {ver!r}"
+    assert ver == "4.4.0", f"Expected version 4.4.0, got {ver!r}"
     assert abi == 4, f"Expected ABI version 4, got {abi!r}"
     assert threads >= 1, f"Expected >= 1 OpenMP thread, got {threads}"
     print(f"[PASS] ns_version={ver}, ns_abi_version={abi}, ns_num_threads={threads}, lib={nk.lib_path()}")
@@ -799,6 +799,131 @@ def test_mamba2_ssd_chunk_and_sparse24_int8() -> None:
     print(f"[PASS] v57 mamba2_ssd_chunk_fp32 (y={ae_y:.2e}, h={ae_h:.2e}) & v58 sparse24_int8_gemm (err={ae_s:.2e})")
 
 
+def test_gla_chunk_and_paged_kv4_decode() -> None:
+    # 1) v59 Chunked GLA (odd H=3, L=73, D_k=19, D_v=23 with S_init + g=0 reset)
+    H, L, D_k, D_v = 3, 73, 19, 23
+    Q = _rand_f32(H * L * D_k, seed=5901, scale=0.2)
+    K = _rand_f32(H * L * D_k, seed=5902, scale=0.2)
+    V = _rand_f32(H * L * D_v, seed=5903, scale=0.3)
+    G = array("f", [0.90 + 0.08 * ((i * 7) % 13) / 13.0 for i in range(H * L * D_k)])
+    G[(1 * L + 67) * D_k + 3] = 0.0
+    S_init = _rand_f32(H * D_k * D_v, seed=5904, scale=0.15)
+
+    O_got, sf_got = nk.gla_chunk_attn_fp32(
+        H, L, D_k, D_v, Q, K, V, G, S_init=S_init, return_final_state=True
+    )
+
+    O_ref = [0.0] * (H * L * D_v)
+    sf_ref = [0.0] * (H * D_k * D_v)
+    for h in range(H):
+        st = [float(S_init[h * D_k * D_v + i]) for i in range(D_k * D_v)]
+        for t in range(L):
+            qkb = (h * L + t) * D_k
+            vb = (h * L + t) * D_v
+            oa = [0.0] * D_v
+            for k in range(D_k):
+                gtk = float(G[qkb + k])
+                ktk = float(K[qkb + k])
+                qtk = float(Q[qkb + k])
+                for v in range(D_v):
+                    sn = gtk * st[k * D_v + v] + ktk * float(V[vb + v])
+                    st[k * D_v + v] = sn
+                    oa[v] += qtk * sn
+            for v in range(D_v):
+                O_ref[vb + v] = oa[v]
+        for i in range(D_k * D_v):
+            sf_ref[h * D_k * D_v + i] = st[i]
+
+    ae_o, _, _, _ = _metrics(O_got, O_ref)
+    ae_s, _, _, _ = _metrics(sf_got, sf_ref)
+    assert max(ae_o, ae_s) < 1e-5, f"gla_chunk_attn_fp32 err: o={ae_o}, s={ae_s}"
+
+    # 2) v60 Paged INT4 Group-32 KV-Cache GQA Decode (odd H=6, KVH=2, L_kv=53, HD=37)
+    Hp, KVH, L_kv, HD = 6, 2, 53, 37
+    BS, GS = 16, 32
+    num_logical = (L_kv + BS - 1) // BS
+    num_blocks = num_logical + 4
+    ng = (HD + GS - 1) // GS
+    pb_bytes = ng * 16
+    bt = array("i", [5, 1, 7, 2])
+    Qp = _rand_f32(Hp * HD, seed=6001, scale=0.4)
+    K_q4 = array("B", [0x88]) * (num_blocks * KVH * BS * pb_bytes)
+    V_q4 = array("B", [0x88]) * (num_blocks * KVH * BS * pb_bytes)
+    K_sc = array("f", [0.0]) * (num_blocks * KVH * BS * ng)
+    V_sc = array("f", [0.0]) * (num_blocks * KVH * BS * ng)
+
+    rng = random.Random(6002)
+    for lb in range(num_logical):
+        pb = bt[lb]
+        ntok = min(BS, L_kv - lb * BS)
+        for kvh in range(KVH):
+            for s in range(ntok):
+                q4_off = ((pb * KVH + kvh) * BS + s) * pb_bytes
+                sc_off = ((pb * KVH + kvh) * BS + s) * ng
+                for g in range(ng):
+                    K_sc[sc_off + g] = 0.04 + 0.01 * ((pb + s + g) % 5)
+                    V_sc[sc_off + g] = 0.05 + 0.01 * ((pb + s + g) % 4)
+                    base = g * GS
+                    glen = min(GS, HD - base)
+                    for b in range(16):
+                        qk0 = rng.randint(-7, 7) if b < glen else 0
+                        qk1 = rng.randint(-7, 7) if (16 + b) < glen else 0
+                        K_q4[q4_off + g * 16 + b] = ((qk0 + 8) & 0x0F) | (((qk1 + 8) & 0x0F) << 4)
+                        qv0 = rng.randint(-7, 7) if b < glen else 0
+                        qv1 = rng.randint(-7, 7) if (16 + b) < glen else 0
+                        V_q4[q4_off + g * 16 + b] = ((qv0 + 8) & 0x0F) | (((qv1 + 8) & 0x0F) << 4)
+
+    Op_got = nk.paged_kv4_decode_gqa(
+        Hp, KVH, L_kv, HD, num_blocks, bt, Qp, K_q4, K_sc, V_q4, V_sc
+    )
+    inv_sqrt = 1.0 / math.sqrt(float(HD))
+    gr = Hp // KVH
+    Op_ref = [0.0] * (Hp * HD)
+    for h in range(Hp):
+        kvh = h // gr
+        scores = []
+        for t in range(L_kv):
+            pb = bt[t // BS]
+            sl = t % BS
+            q4_off = ((pb * KVH + kvh) * BS + sl) * pb_bytes
+            sc_off = ((pb * KVH + kvh) * BS + sl) * ng
+            dot = 0.0
+            for g in range(ng):
+                base = g * GS
+                glen = min(GS, HD - base)
+                gd = 0.0
+                for i in range(glen):
+                    byte = K_q4[q4_off + g * 16 + (i if i < 16 else i - 16)]
+                    qv = (byte & 0x0F) - 8 if i < 16 else ((byte >> 4) & 0x0F) - 8
+                    gd += float(Qp[h * HD + base + i]) * float(qv)
+                dot += gd * float(K_sc[sc_off + g])
+            scores.append(dot * inv_sqrt)
+        ms = max(scores)
+        ws = [math.exp(s - ms) for s in scores]
+        inv_sw = 1.0 / sum(ws)
+        acc = [0.0] * HD
+        for t in range(L_kv):
+            p = ws[t] * inv_sw
+            pb = bt[t // BS]
+            sl = t % BS
+            q4_off = ((pb * KVH + kvh) * BS + sl) * pb_bytes
+            sc_off = ((pb * KVH + kvh) * BS + sl) * ng
+            for g in range(ng):
+                base = g * GS
+                glen = min(GS, HD - base)
+                ps = p * float(V_sc[sc_off + g])
+                for i in range(glen):
+                    byte = V_q4[q4_off + g * 16 + (i if i < 16 else i - 16)]
+                    qv = (byte & 0x0F) - 8 if i < 16 else ((byte >> 4) & 0x0F) - 8
+                    acc[base + i] += ps * float(qv)
+        for d in range(HD):
+            Op_ref[h * HD + d] = acc[d]
+
+    ae_p, _, _, _ = _metrics(Op_got, Op_ref)
+    assert ae_p < 1e-5, f"paged_kv4_decode_gqa err={ae_p}"
+    print(f"[PASS] v59 gla_chunk_attn_fp32 (o={ae_o:.2e}, s={ae_s:.2e}) & v60 paged_kv4_decode_gqa (err={ae_p:.2e})")
+
+
 def main() -> None:
     test_version_and_threads()
     test_quantize_q8_and_q4()
@@ -812,6 +937,7 @@ def main() -> None:
     test_avx2_topk_topp_sample()
     test_flash_decode_splitk_and_fused_rope_kv8()
     test_mamba2_ssd_chunk_and_sparse24_int8()
+    test_gla_chunk_and_paged_kv4_decode()
     test_validation_guards()
     bench_decode_latency()
     print("\nALL PYTHON BINDING TESTS PASSED (100%).")

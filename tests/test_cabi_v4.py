@@ -55,6 +55,8 @@ ALL_CABI_V4_SYMBOLS = [
     "ns_fused_rope_kv8_append",
     "ns_mamba2_ssd_chunk_fp32",
     "ns_sparse24_int8_gemm",
+    "ns_gla_chunk_attn_fp32",
+    "ns_paged_kv4_decode_gqa",
 ]
 
 
@@ -247,7 +249,7 @@ def main() -> int:
     abi = int(lib.ns_abi_version())
     threads = int(lib.ns_num_threads())
     missing = [s for s in ALL_CABI_V4_SYMBOLS if not hasattr(lib, s)]
-    assert ver == "4.3.0", f"Expected ns_version=='4.3.0', got {ver!r}"
+    assert ver == "4.4.0", f"Expected ns_version=='4.4.0', got {ver!r}"
     assert abi == 4, f"Expected ns_abi_version==4, got {abi}"
     assert not missing, f"Missing C ABI v4.0 symbols: {missing}"
 
@@ -380,7 +382,7 @@ def main() -> int:
     sys.path.insert(0, str(ROOT / "python"))
     import northstar_kernel as nk  # noqa: E402
 
-    assert nk.version() == "4.3.0" and nk.abi_version() == 4
+    assert nk.version() == "4.4.0" and nk.abi_version() == 4
     w_q8 = nk.quantize_q8_0(4, 64, _rand_f32(4 * 64, seed=99))
     y_q8 = nk.q8_matmul_fast(1, 4, 64, _rand_f32(64, seed=100), w_q8)
     assert len(y_q8) == 4 and all(math.isfinite(v) for v in y_q8)
@@ -671,6 +673,140 @@ def main() -> int:
         "symbol": "ns_sparse24_int8_gemm",
         "shapes": ["M=19,N=17,K=36 (5-bit 2:4 INT8)"],
         "max_abs_err_vs_fp64": float(f"{sp_err:.3e}"),
+        "tolerance": 1e-5,
+        "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+        "passed": True,
+    })
+
+    # 10. C ABI v4.4 checks: v59 Chunked GLA & v60 Paged INT4 Group-32 KV-Cache GQA Decode
+    t0 = time.perf_counter()
+    H_g, L_g, Dk_g, Dv_g = 3, 73, 19, 23
+    Q_g = _rand_f32(H_g * L_g * Dk_g, seed=5911, scale=0.2)
+    K_g = _rand_f32(H_g * L_g * Dk_g, seed=5912, scale=0.2)
+    V_g = _rand_f32(H_g * L_g * Dv_g, seed=5913, scale=0.3)
+    G_g = array("f", [0.90 + 0.08 * ((i * 5) % 13) / 13.0 for i in range(H_g * L_g * Dk_g)])
+    G_g[(1 * L_g + 69) * Dk_g + 4] = 0.0
+    Si_g = _rand_f32(H_g * Dk_g * Dv_g, seed=5914, scale=0.15)
+    O_g, sf_g = nk.gla_chunk_attn_fp32(
+        H_g, L_g, Dk_g, Dv_g, Q_g, K_g, V_g, G_g, S_init=Si_g, return_final_state=True
+    )
+    ref_og = [0.0] * (H_g * L_g * Dv_g)
+    ref_sfg = [0.0] * (H_g * Dk_g * Dv_g)
+    for h in range(H_g):
+        st = [float(Si_g[h * Dk_g * Dv_g + i]) for i in range(Dk_g * Dv_g)]
+        for t in range(L_g):
+            qkb = (h * L_g + t) * Dk_g
+            vb = (h * L_g + t) * Dv_g
+            oa = [0.0] * Dv_g
+            for k in range(Dk_g):
+                gtk = float(G_g[qkb + k])
+                ktk = float(K_g[qkb + k])
+                qtk = float(Q_g[qkb + k])
+                for v in range(Dv_g):
+                    sn = gtk * st[k * Dv_g + v] + ktk * float(V_g[vb + v])
+                    st[k * Dv_g + v] = sn
+                    oa[v] += qtk * sn
+            for v in range(Dv_g):
+                ref_og[vb + v] = oa[v]
+        for i in range(Dk_g * Dv_g):
+            ref_sfg[h * Dk_g * Dv_g + i] = st[i]
+    og_err, og_fin = _max_abs_err(O_g, ref_og)
+    sfg_err, sfg_fin = _max_abs_err(sf_g, ref_sfg)
+    gla_err = max(og_err, sfg_err)
+    assert og_fin and sfg_fin and gla_err < 1e-5, f"ns_gla_chunk_attn_fp32 err={gla_err}"
+    checks.append({
+        "symbol": "ns_gla_chunk_attn_fp32",
+        "shapes": ["H=3,L=73,Dk=19,Dv=23,Q=64 (S_init+g=0)"],
+        "max_abs_err_vs_fp64": float(f"{gla_err:.3e}"),
+        "tolerance": 1e-5,
+        "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+        "passed": True,
+    })
+
+    t0 = time.perf_counter()
+    Hp, KVH_p, L_p, HD_p = 6, 2, 53, 37
+    BS_p, GS_p = 16, 32
+    nl_p = (L_p + BS_p - 1) // BS_p
+    nb_p = nl_p + 4
+    ng_p = (HD_p + GS_p - 1) // GS_p
+    pbb_p = ng_p * 16
+    bt_p = array("i", [6, 2, 7, 0])
+    Qp = _rand_f32(Hp * HD_p, seed=6011, scale=0.4)
+    Kq4_p = array("B", [0x88]) * (nb_p * KVH_p * BS_p * pbb_p)
+    Vq4_p = array("B", [0x88]) * (nb_p * KVH_p * BS_p * pbb_p)
+    Ksc_p = array("f", [0.0]) * (nb_p * KVH_p * BS_p * ng_p)
+    Vsc_p = array("f", [0.0]) * (nb_p * KVH_p * BS_p * ng_p)
+    rng_p = random.Random(6012)
+    for lb in range(nl_p):
+        pb = bt_p[lb]
+        ntok = min(BS_p, L_p - lb * BS_p)
+        for kvh in range(KVH_p):
+            for s in range(ntok):
+                q4_off = ((pb * KVH_p + kvh) * BS_p + s) * pbb_p
+                sc_off = ((pb * KVH_p + kvh) * BS_p + s) * ng_p
+                for g in range(ng_p):
+                    Ksc_p[sc_off + g] = 0.04 + 0.01 * ((pb + s + g) % 5)
+                    Vsc_p[sc_off + g] = 0.05 + 0.01 * ((pb + s + g) % 4)
+                    base = g * GS_p
+                    glen = min(GS_p, HD_p - base)
+                    for b in range(16):
+                        qk0 = rng_p.randint(-7, 7) if b < glen else 0
+                        qk1 = rng_p.randint(-7, 7) if (16 + b) < glen else 0
+                        Kq4_p[q4_off + g * 16 + b] = ((qk0 + 8) & 0x0F) | (((qk1 + 8) & 0x0F) << 4)
+                        qv0 = rng_p.randint(-7, 7) if b < glen else 0
+                        qv1 = rng_p.randint(-7, 7) if (16 + b) < glen else 0
+                        Vq4_p[q4_off + g * 16 + b] = ((qv0 + 8) & 0x0F) | (((qv1 + 8) & 0x0F) << 4)
+    Op_got = nk.paged_kv4_decode_gqa(
+        Hp, KVH_p, L_p, HD_p, nb_p, bt_p, Qp, Kq4_p, Ksc_p, Vq4_p, Vsc_p
+    )
+    inv_sq = 1.0 / math.sqrt(float(HD_p))
+    gr_p = Hp // KVH_p
+    ref_op = [0.0] * (Hp * HD_p)
+    for h in range(Hp):
+        kvh = h // gr_p
+        scores = []
+        for t in range(L_p):
+            pb = bt_p[t // BS_p]
+            sl = t % BS_p
+            q4_off = ((pb * KVH_p + kvh) * BS_p + sl) * pbb_p
+            sc_off = ((pb * KVH_p + kvh) * BS_p + sl) * ng_p
+            dot = 0.0
+            for g in range(ng_p):
+                base = g * GS_p
+                glen = min(GS_p, HD_p - base)
+                gd = 0.0
+                for i in range(glen):
+                    byte = Kq4_p[q4_off + g * 16 + (i if i < 16 else i - 16)]
+                    qv = (byte & 0x0F) - 8 if i < 16 else ((byte >> 4) & 0x0F) - 8
+                    gd += float(Qp[h * HD_p + base + i]) * float(qv)
+                dot += gd * float(Ksc_p[sc_off + g])
+            scores.append(dot * inv_sq)
+        ms = max(scores)
+        ws = [math.exp(s - ms) for s in scores]
+        inv_sw = 1.0 / sum(ws)
+        acc = [0.0] * HD_p
+        for t in range(L_p):
+            p = ws[t] * inv_sw
+            pb = bt_p[t // BS_p]
+            sl = t % BS_p
+            q4_off = ((pb * KVH_p + kvh) * BS_p + sl) * pbb_p
+            sc_off = ((pb * KVH_p + kvh) * BS_p + sl) * ng_p
+            for g in range(ng_p):
+                base = g * GS_p
+                glen = min(GS_p, HD_p - base)
+                ps = p * float(Vsc_p[sc_off + g])
+                for i in range(glen):
+                    byte = Vq4_p[q4_off + g * 16 + (i if i < 16 else i - 16)]
+                    qv = (byte & 0x0F) - 8 if i < 16 else ((byte >> 4) & 0x0F) - 8
+                    acc[base + i] += ps * float(qv)
+        for d in range(HD_p):
+            ref_op[h * HD_p + d] = acc[d]
+    pkv_err, pkv_fin = _max_abs_err(Op_got, ref_op)
+    assert pkv_fin and pkv_err < 1e-5, f"ns_paged_kv4_decode_gqa err={pkv_err}"
+    checks.append({
+        "symbol": "ns_paged_kv4_decode_gqa",
+        "shapes": ["H=6,KVH=2,L=53,HD=37 (paged INT4 g32)"],
+        "max_abs_err_vs_fp64": float(f"{pkv_err:.3e}"),
         "tolerance": 1e-5,
         "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
         "passed": True,

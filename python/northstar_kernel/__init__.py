@@ -280,6 +280,19 @@ def _load_library() -> tuple[Path, ctypes.CDLL]:
     ]
     cdll.ns_sparse24_int8_gemm.restype = None
 
+    cdll.ns_gla_chunk_attn_fp32.argtypes = [
+        ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        _FLOAT_PTR, _FLOAT_PTR, _FLOAT_PTR, _FLOAT_PTR,
+        _FLOAT_PTR, _FLOAT_PTR, _FLOAT_PTR,
+    ]
+    cdll.ns_gla_chunk_attn_fp32.restype = None
+
+    cdll.ns_paged_kv4_decode_gqa.argtypes = [
+        ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        _INT_PTR, _FLOAT_PTR, _U8_PTR, _FLOAT_PTR, _U8_PTR, _FLOAT_PTR, _FLOAT_PTR,
+    ]
+    cdll.ns_paged_kv4_decode_gqa.restype = None
+
     return path, cdll
 
 
@@ -1055,6 +1068,97 @@ def sparse24_int8_gemm(
     return y_buf
 
 
+def gla_chunk_attn_fp32(
+    H: int,
+    L: int,
+    D_k: int,
+    D_v: int,
+    Q: FloatBuffer,
+    K: FloatBuffer,
+    V: FloatBuffer,
+    G: FloatBuffer,
+    S_init: Optional[FloatBuffer] = None,
+    return_final_state: bool = False,
+) -> Union[array, tuple[array, array]]:
+    """Run v59 AVX2+FMA+OpenMP Chunked Gated Linear Attention (GLA / RetNet, Q=64)."""
+    if H <= 0 or L <= 0 or D_k <= 0 or D_v <= 0:
+        raise ValueError(f"Invalid v59 GLA dimensions: H={H}, L={L}, D_k={D_k}, D_v={D_v}")
+    q_ptr, _qk = _as_f32_ptr(Q, expected_len=H * L * D_k, name="Q")
+    k_ptr, _kk = _as_f32_ptr(K, expected_len=H * L * D_k, name="K")
+    v_ptr, _vk = _as_f32_ptr(V, expected_len=H * L * D_v, name="V")
+    g_ptr, _gk = _as_f32_ptr(G, expected_len=H * L * D_k, name="G")
+    if S_init is not None:
+        si_ptr, _sik = _as_f32_ptr(S_init, expected_len=H * D_k * D_v, name="S_init")
+    else:
+        si_ptr, _sik = ctypes.cast(0, _FLOAT_PTR), None
+
+    o_out = array("f", [0.0]) * (H * L * D_v)
+    o_ptr = ctypes.cast(o_out.buffer_info()[0], _FLOAT_PTR)
+    if return_final_state:
+        sf_out = array("f", [0.0]) * (H * D_k * D_v)
+        sf_ptr = ctypes.cast(sf_out.buffer_info()[0], _FLOAT_PTR)
+    else:
+        sf_out = None
+        sf_ptr = ctypes.cast(0, _FLOAT_PTR)
+
+    lib.ns_gla_chunk_attn_fp32(
+        H, L, D_k, D_v, q_ptr, k_ptr, v_ptr, g_ptr, si_ptr, o_ptr, sf_ptr
+    )
+    return (o_out, sf_out) if return_final_state and sf_out is not None else o_out
+
+
+def paged_kv4_decode_gqa(
+    H: int,
+    KVH: int,
+    L_kv: int,
+    HD: int,
+    num_blocks: int,
+    block_table: IntBuffer,
+    Q: FloatBuffer,
+    K_blocks_q4: Union[array, bytes, bytearray, list, tuple],
+    K_scales: FloatBuffer,
+    V_blocks_q4: Union[array, bytes, bytearray, list, tuple],
+    V_scales: FloatBuffer,
+    out: Optional[FloatBuffer] = None,
+) -> FloatBuffer:
+    """Run v60 AVX2+FMA+OpenMP Paged INT4 Group-32 KV-Cache GQA Decode (block_size=16)."""
+    if H <= 0 or KVH <= 0 or (H % KVH) != 0 or L_kv <= 0 or HD <= 0 or num_blocks <= 0:
+        raise ValueError(
+            f"Invalid v60 dimensions: H={H}, KVH={KVH}, L_kv={L_kv}, HD={HD}, num_blocks={num_blocks}"
+        )
+    block_size = 16
+    num_logical = (L_kv + block_size - 1) // block_size
+    ng = (HD + 31) // 32
+    pb_bytes = ng * 16
+    q4_total = num_blocks * KVH * block_size * pb_bytes
+    sc_total = num_blocks * KVH * block_size * ng
+
+    bt_ptr, bt_len, _btk = _as_i32_ptr(block_table, name="block_table")
+    if bt_len < num_logical:
+        raise ValueError(f"block_table length {bt_len} < num_logical ({num_logical})")
+    q_ptr, _qk = _as_f32_ptr(Q, expected_len=H * HD, name="Q")
+    ks_ptr, _ksk = _as_f32_ptr(K_scales, expected_len=sc_total, name="K_scales")
+    vs_ptr, _vsk = _as_f32_ptr(V_scales, expected_len=sc_total, name="V_scales")
+
+    kq_arr = K_blocks_q4 if isinstance(K_blocks_q4, array) and K_blocks_q4.typecode == "B" else array("B", K_blocks_q4)
+    if len(kq_arr) != q4_total:
+        raise ValueError(f"K_blocks_q4 length {len(kq_arr)} != expected ({q4_total})")
+    vq_arr = V_blocks_q4 if isinstance(V_blocks_q4, array) and V_blocks_q4.typecode == "B" else array("B", V_blocks_q4)
+    if len(vq_arr) != q4_total:
+        raise ValueError(f"V_blocks_q4 length {len(vq_arr)} != expected ({q4_total})")
+
+    _u8_ptr = ctypes.POINTER(ctypes.c_uint8)
+    kq_ptr = ctypes.cast(kq_arr.buffer_info()[0], _u8_ptr)
+    vq_ptr = ctypes.cast(vq_arr.buffer_info()[0], _u8_ptr)
+
+    o_buf = _alloc_f32(H * HD) if out is None else out
+    o_ptr, _ok = _as_f32_ptr(o_buf, expected_len=H * HD, name="out", writable=True)
+    lib.ns_paged_kv4_decode_gqa(
+        H, KVH, L_kv, HD, num_blocks, bt_ptr, q_ptr, kq_ptr, ks_ptr, vq_ptr, vs_ptr, o_ptr
+    )
+    return o_buf
+
+
 __all__ = [
     "Q8_BLOCK_SIZE",
     "Q8_BLOCK_BYTES",
@@ -1089,4 +1193,6 @@ __all__ = [
     "fused_rope_kv8_append",
     "mamba2_ssd_chunk_fp32",
     "sparse24_int8_gemm",
+    "gla_chunk_attn_fp32",
+    "paged_kv4_decode_gqa",
 ]

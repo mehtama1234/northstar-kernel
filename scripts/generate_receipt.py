@@ -38,12 +38,16 @@ NEW_PINNED_ARTIFACTS = [
     "kernels/v56_fused_rope_kv8.hpp",
     "kernels/v57_mamba2_ssd_chunk.hpp",
     "kernels/v58_sparse24_int8_gemm.hpp",
+    "kernels/v59_gla_chunk_attn.hpp",
+    "kernels/v60_paged_kv4_decode.hpp",
     "oracle/oracle_speculative_moe.hpp",
     "oracle/ORACLE_V21.sha256",
     "oracle/oracle_flash_decode_kv.hpp",
     "oracle/ORACLE_V22.sha256",
     "oracle/oracle_ssd_sparse24.hpp",
     "oracle/ORACLE_V23.sha256",
+    "oracle/oracle_gla_paged_kv4.hpp",
+    "oracle/ORACLE_V24.sha256",
     "bench/bench_v39_fp16_bf16.cpp",
     "bench/bench_v40_awq_int4.cpp",
     "bench/bench_v41_streaming_attn.cpp",
@@ -63,6 +67,8 @@ NEW_PINNED_ARTIFACTS = [
     "scripts/bench_v56_fused_rope_kv8.cpp",
     "scripts/bench_v57_mamba2_ssd.cpp",
     "scripts/bench_v58_sparse24_int8.cpp",
+    "scripts/bench_v59_gla_chunk.cpp",
+    "scripts/bench_v60_paged_kv4_decode.cpp",
     "src/northstar_c_api.h",
     "src/northstar_c_api.cpp",
     "tests/test_cabi_v4.py",
@@ -107,10 +113,12 @@ def main() -> int:
     v56 = load_json("results/v56_fused_rope_kv8_leaderboard.json")
     v57 = load_json("results/v57_mamba2_ssd_leaderboard.json")
     v58 = load_json("results/v58_sparse24_int8_leaderboard.json")
+    v59 = load_json("results/v59_gla_chunk_leaderboard.json")
+    v60 = load_json("results/v60_paged_kv4_leaderboard.json")
 
     # Update schema & release
-    receipt["schema"] = "northstar_silicon_receipt.v23"
-    receipt["release"] = "v23.0.0"
+    receipt["schema"] = "northstar_silicon_receipt.v24"
+    receipt["release"] = "v24.0.0"
     receipt["generated_at_utc"] = datetime.now(timezone.utc).isoformat()
 
     # Recompute all pinned artifact SHA-256 hashes from disk
@@ -184,6 +192,8 @@ def main() -> int:
     v56_sum = v56["summary"]
     v57_sum = v57["summary"]
     v58_sum = v58["summary"]
+    v59_sum = v59["summary"]
+    v60_sum = v60["summary"]
 
     v37_sum = v37["summary"]
     v37_str = (
@@ -231,6 +241,8 @@ def main() -> int:
     vs["v56_fused_rope_kv8_verified"] = bool(v56.get("all_verified", False))
     vs["v57_mamba2_ssd_chunk_verified"] = bool(v57.get("all_verified", False))
     vs["v58_sparse24_int8_gemm_verified"] = bool(v58.get("all_verified", False))
+    vs["v59_gla_chunk_attn_verified"] = bool(v59.get("all_verified", False))
+    vs["v60_paged_kv4_decode_verified"] = bool(v60.get("all_verified", False))
     vs["asan_ubsan_16kernel_zero_errors"] = (
         bool(v37.get("all_passed", False)) and int(v37_sum["kernels_audited"]) >= 16
     )
@@ -254,6 +266,9 @@ def main() -> int:
     )
     vs["asan_ubsan_30kernel_zero_errors"] = (
         bool(v37.get("all_passed", False)) and int(v37_sum["kernels_audited"]) >= 30
+    )
+    vs["asan_ubsan_32kernel_zero_errors"] = (
+        bool(v37.get("all_passed", False)) and int(v37_sum["kernels_audited"]) >= 32
     )
     receipt["verification_status"] = vs
 
@@ -406,6 +421,20 @@ def main() -> int:
         "v58_sparse24_int8_min_speedup_vs_dense_scalar": round(float(v58_sum["min_speedup_vs_dense_scalar"]), 2),
         "v58_sparse24_int8_data_compression_x": round(float(v58_sum["data_compression_x"]), 2),
         "v58_sparse24_int8_worst_err_vs_fp64": float(f"{float(v58['worst_max_abs_err']):.3e}"),
+        "v37_asan_ubsan_kernels_passed": v37_str,
+    }
+
+    receipt["v24_0_0_highlights_4t"] = {
+        "v59_gla_chunk_peak_gflops": round(float(v59_sum["peak_gflops"]), 2),
+        "v59_gla_chunk_peak_tokens_per_sec": round(float(v59_sum["peak_tokens_per_sec"]), 1),
+        "v59_gla_chunk_max_speedup_vs_scalar": round(float(v59_sum["max_speedup_vs_scalar"]), 2),
+        "v59_gla_chunk_min_speedup_vs_scalar": round(float(v59_sum["min_speedup_vs_scalar"]), 2),
+        "v59_gla_chunk_worst_err_vs_fp64": float(f"{float(v59['worst_max_abs_err']):.3e}"),
+        "v60_paged_kv4_peak_effective_gb_s": round(float(v60_sum["peak_effective_gb_s"]), 2),
+        "v60_paged_kv4_compression_vs_fp32": round(float(v60_sum["kv_compression_vs_fp32"]), 2),
+        "v60_paged_kv4_max_speedup_vs_scalar": round(float(v60_sum["max_speedup_vs_scalar"]), 2),
+        "v60_paged_kv4_min_speedup_vs_scalar": round(float(v60_sum["min_speedup_vs_scalar"]), 2),
+        "v60_paged_kv4_worst_err_vs_fp64": float(f"{float(v60['worst_max_abs_err']):.3e}"),
         "v37_asan_ubsan_kernels_passed": v37_str,
     }
 

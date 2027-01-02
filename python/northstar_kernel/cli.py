@@ -54,6 +54,8 @@ EXPORTED_C_ABI_SYMBOLS: tuple[str, ...] = (
     "ns_fused_rope_kv8_append",
     "ns_mamba2_ssd_chunk_fp32",
     "ns_sparse24_int8_gemm",
+    "ns_gla_chunk_attn_fp32",
+    "ns_paged_kv4_decode_gqa",
 )
 
 
