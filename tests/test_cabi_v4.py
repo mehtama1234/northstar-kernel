@@ -51,6 +51,8 @@ ALL_CABI_V4_SYMBOLS = [
     "ns_moe_grouped_swiglu_fp32",
     "ns_spec_tree_attn_flash",
     "ns_verify_spec_tree_exact",
+    "ns_flash_decode_splitk_fp32",
+    "ns_fused_rope_kv8_append",
 ]
 
 
@@ -243,7 +245,7 @@ def main() -> int:
     abi = int(lib.ns_abi_version())
     threads = int(lib.ns_num_threads())
     missing = [s for s in ALL_CABI_V4_SYMBOLS if not hasattr(lib, s)]
-    assert ver == "4.1.0", f"Expected ns_version=='4.1.0', got {ver!r}"
+    assert ver == "4.2.0", f"Expected ns_version=='4.2.0', got {ver!r}"
     assert abi == 4, f"Expected ns_abi_version==4, got {abi}"
     assert not missing, f"Missing C ABI v4.0 symbols: {missing}"
 
@@ -376,7 +378,7 @@ def main() -> int:
     sys.path.insert(0, str(ROOT / "python"))
     import northstar_kernel as nk  # noqa: E402
 
-    assert nk.version() == "4.1.0" and nk.abi_version() == 4
+    assert nk.version() == "4.2.0" and nk.abi_version() == 4
     w_q8 = nk.quantize_q8_0(4, 64, _rand_f32(4 * 64, seed=99))
     y_q8 = nk.q8_matmul_fast(1, 4, 64, _rand_f32(64, seed=100), w_q8)
     assert len(y_q8) == 4 and all(math.isfinite(v) for v in y_q8)
@@ -484,6 +486,101 @@ def main() -> int:
         "shapes": ["K_tree=7,V=16 (depth-3 chain + bonus)"],
         "max_abs_err_vs_fp64": 0.0,
         "tolerance": 0.0,
+        "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+        "passed": True,
+    })
+
+    # 8. C ABI v4.2 checks: v55 Split-K Flash-Decoding GQA & v56 Fused RoPE + INT8 KV-Cache Append
+    t0 = time.perf_counter()
+    H_f, KVH_f, L_f, HD_f = 6, 2, 53, 34
+    Q_f = _rand_f32(H_f * HD_f, seed=5511, scale=0.5)
+    K_f = _rand_f32(KVH_f * L_f * HD_f, seed=5512, scale=0.5)
+    V_f = _rand_f32(KVH_f * L_f * HD_f, seed=5513, scale=0.5)
+    O_f = nk.flash_decode_splitk_fp32(H_f, KVH_f, L_f, HD_f, Q_f, K_f, V_f, num_splits=4)
+    ref_f = [0.0] * (H_f * HD_f)
+    sc_f = 1.0 / math.sqrt(float(HD_f))
+    for h in range(H_f):
+        kvh = h // (H_f // KVH_f)
+        scores = [
+            sum(float(Q_f[h * HD_f + d]) * float(K_f[(kvh * L_f + j) * HD_f + d]) for d in range(HD_f)) * sc_f
+            for j in range(L_f)
+        ]
+        mx = max(scores)
+        ws = [math.exp(s - mx) for s in scores]
+        sw = sum(ws)
+        for d in range(HD_f):
+            ref_f[h * HD_f + d] = sum(ws[j] * float(V_f[(kvh * L_f + j) * HD_f + d]) for j in range(L_f)) / sw
+    fd_err, fd_fin = _max_abs_err(O_f, ref_f)
+    assert fd_fin and fd_err < 1e-5, f"ns_flash_decode_splitk_fp32 err={fd_err}"
+    checks.append({
+        "symbol": "ns_flash_decode_splitk_fp32",
+        "shapes": ["H=6,KVH=2,L_kv=53,HD=34,S=4"],
+        "max_abs_err_vs_fp64": float(f"{fd_err:.3e}"),
+        "tolerance": 1e-5,
+        "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+        "passed": True,
+    })
+
+    t0 = time.perf_counter()
+    M_k, H_k, KVH_k, HD_k, pos_k, maxs_k = 3, 4, 2, 22, 7, 16
+    D_k, Dkv_k, half_k = H_k * HD_k, KVH_k * HD_k, HD_k // 2
+    Xq_k = _rand_f32(M_k * D_k, seed=5611, scale=1.0)
+    Xk_k = _rand_f32(M_k * Dkv_k, seed=5612, scale=1.0)
+    Xv_k = _rand_f32(M_k * Dkv_k, seed=5613, scale=1.0)
+    Wq_k = _rand_f32(D_k, seed=5614, scale=1.0)
+    Wk_k = _rand_f32(Dkv_k, seed=5615, scale=1.0)
+    cos_k = array("f")
+    sin_k = array("f")
+    for m in range(M_k):
+        pos = float(pos_k + m)
+        for i in range(half_k):
+            ang = pos / (500000.0 ** (2.0 * i / float(HD_k)))
+            cos_k.append(math.cos(ang))
+            sin_k.append(math.sin(ang))
+    Kc_k = array("b", [0]) * (KVH_k * maxs_k * HD_k)
+    Ks_k = array("f", [0.0]) * (KVH_k * maxs_k)
+    Vc_k = array("b", [0]) * (KVH_k * maxs_k * HD_k)
+    Vs_k = array("f", [0.0]) * (KVH_k * maxs_k)
+    Qo_k, Ko_k = nk.fused_rope_kv8_append(
+        M_k, H_k, KVH_k, HD_k, Xq_k, Xk_k, Xv_k, Wq_k, Wk_k, cos_k, sin_k,
+        Kc_k, Ks_k, Vc_k, Vs_k, eps=1e-5, cache_pos=pos_k, max_seq=maxs_k, return_k_fp32=True,
+    )
+    ref_qk = [0.0] * (M_k * D_k)
+    ref_kk = [0.0] * (M_k * Dkv_k)
+    for m in range(M_k):
+        iq = 1.0 / math.sqrt(sum(float(Xq_k[m * D_k + d]) ** 2 for d in range(D_k)) / D_k + 1e-5)
+        for h in range(H_k):
+            b = m * D_k + h * HD_k
+            for i in range(half_k):
+                x0 = float(Xq_k[b + i]) * iq * float(Wq_k[h * HD_k + i])
+                x1 = float(Xq_k[b + i + half_k]) * iq * float(Wq_k[h * HD_k + i + half_k])
+                c, s = float(cos_k[m * half_k + i]), float(sin_k[m * half_k + i])
+                ref_qk[b + i] = x0 * c - x1 * s
+                ref_qk[b + i + half_k] = x0 * s + x1 * c
+        ik = 1.0 / math.sqrt(sum(float(Xk_k[m * Dkv_k + d]) ** 2 for d in range(Dkv_k)) / Dkv_k + 1e-5)
+        for kvh in range(KVH_k):
+            b = m * Dkv_k + kvh * HD_k
+            for i in range(half_k):
+                x0 = float(Xk_k[b + i]) * ik * float(Wk_k[kvh * HD_k + i])
+                x1 = float(Xk_k[b + i + half_k]) * ik * float(Wk_k[kvh * HD_k + i + half_k])
+                c, s = float(cos_k[m * half_k + i]), float(sin_k[m * half_k + i])
+                ref_kk[b + i] = x0 * c - x1 * s
+                ref_kk[b + i + half_k] = x0 * s + x1 * c
+            kv_idx = kvh * maxs_k + pos_k + m
+            sk, sv = float(Ks_k[kv_idx]), float(Vs_k[kv_idx])
+            assert sk > 0.0 and sv > 0.0
+            for d in range(HD_k):
+                assert abs(Kc_k[kv_idx * HD_k + d] * sk - ref_kk[b + d]) <= 0.501 * sk + 1e-5
+                assert abs(Vc_k[kv_idx * HD_k + d] * sv - float(Xv_k[b + d])) <= 0.501 * sv + 1e-5
+    q_err, q_fin = _max_abs_err(Qo_k, ref_qk)
+    k_err, k_fin = _max_abs_err(Ko_k, ref_kk)
+    kv8_err = max(q_err, k_err)
+    assert q_fin and k_fin and kv8_err < 1e-5, f"ns_fused_rope_kv8_append err={kv8_err}"
+    checks.append({
+        "symbol": "ns_fused_rope_kv8_append",
+        "shapes": ["M=3,H=4,KVH=2,HD=22,pos=7"],
+        "max_abs_err_vs_fp64": float(f"{kv8_err:.3e}"),
+        "tolerance": 1e-5,
         "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
         "passed": True,
     })

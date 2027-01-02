@@ -248,6 +248,25 @@ def _load_library() -> tuple[Path, ctypes.CDLL]:
     ]
     cdll.ns_verify_spec_tree_exact.restype = None
 
+    _I8_PTR = ctypes.POINTER(ctypes.c_int8)
+
+    cdll.ns_flash_decode_splitk_fp32.argtypes = [
+        ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        _FLOAT_PTR, _FLOAT_PTR, _FLOAT_PTR, _FLOAT_PTR,
+        ctypes.c_int,
+    ]
+    cdll.ns_flash_decode_splitk_fp32.restype = None
+
+    cdll.ns_fused_rope_kv8_append.argtypes = [
+        ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        _FLOAT_PTR, _FLOAT_PTR, _FLOAT_PTR, _FLOAT_PTR, _FLOAT_PTR,
+        _FLOAT_PTR, _FLOAT_PTR,
+        ctypes.c_float, ctypes.c_int, ctypes.c_int,
+        _FLOAT_PTR, _FLOAT_PTR,
+        _I8_PTR, _FLOAT_PTR, _I8_PTR, _FLOAT_PTR,
+    ]
+    cdll.ns_fused_rope_kv8_append.restype = None
+
     return path, cdll
 
 
@@ -854,6 +873,98 @@ def verify_spec_tree_exact(
     return list(nodes_buf[: n_nodes.value]), list(toks_buf[: n_toks.value])
 
 
+def flash_decode_splitk_fp32(
+    H: int,
+    KVH: int,
+    L_kv: int,
+    HD: int,
+    Q: FloatBuffer,
+    K: FloatBuffer,
+    V: FloatBuffer,
+    num_splits: int = 0,
+    out: Optional[FloatBuffer] = None,
+) -> FloatBuffer:
+    """Run v55 AVX2+FMA+OpenMP Split-K Flash-Decoding Long-Context GQA Attention (batch=1)."""
+    if H <= 0 or KVH <= 0 or (H % KVH) != 0 or L_kv <= 0 or HD <= 0:
+        raise ValueError(
+            f"Invalid Split-K Flash-Decode dimensions: H={H}, KVH={KVH}, L_kv={L_kv}, HD={HD}"
+        )
+    q_ptr, _qk = _as_f32_ptr(Q, expected_len=H * HD, name="Q")
+    k_ptr, _kk = _as_f32_ptr(K, expected_len=KVH * L_kv * HD, name="K")
+    v_ptr, _vk = _as_f32_ptr(V, expected_len=KVH * L_kv * HD, name="V")
+    o_buf = _alloc_f32(H * HD) if out is None else out
+    o_ptr, _ok = _as_f32_ptr(o_buf, expected_len=H * HD, name="out", writable=True)
+    lib.ns_flash_decode_splitk_fp32(H, KVH, L_kv, HD, q_ptr, k_ptr, v_ptr, o_ptr, int(num_splits))
+    return o_buf
+
+
+def fused_rope_kv8_append(
+    M: int,
+    H: int,
+    KVH: int,
+    HD: int,
+    X_q: FloatBuffer,
+    X_k: FloatBuffer,
+    X_v: FloatBuffer,
+    W_q: FloatBuffer,
+    W_k: FloatBuffer,
+    cos_table: FloatBuffer,
+    sin_table: FloatBuffer,
+    K_cache_i8: array,
+    K_scales: FloatBuffer,
+    V_cache_i8: array,
+    V_scales: FloatBuffer,
+    eps: float = 1e-5,
+    cache_pos: int = 0,
+    max_seq: Optional[int] = None,
+    return_k_fp32: bool = False,
+) -> Union[array, tuple[array, array]]:
+    """Run v56 single-pass fused RMSNorm + Half-Split RoPE + Per-Head INT8 KV-Cache Quantize & Append."""
+    if M <= 0 or H <= 0 or KVH <= 0 or HD <= 0 or (HD % 2) != 0:
+        raise ValueError(
+            f"Invalid v56 dimensions: M={M}, H={H}, KVH={KVH}, HD={HD} (HD must be positive even)"
+        )
+    if max_seq is None:
+        max_seq = len(K_scales) // KVH
+    if cache_pos < 0 or cache_pos + M > max_seq:
+        raise ValueError(f"Invalid cache range: cache_pos={cache_pos}, M={M}, max_seq={max_seq}")
+    if not (isinstance(K_cache_i8, array) and K_cache_i8.typecode == "b" and len(K_cache_i8) == KVH * max_seq * HD):
+        raise ValueError("K_cache_i8 must be array('b') of length KVH * max_seq * HD")
+    if not (isinstance(V_cache_i8, array) and V_cache_i8.typecode == "b" and len(V_cache_i8) == KVH * max_seq * HD):
+        raise ValueError("V_cache_i8 must be array('b') of length KVH * max_seq * HD")
+
+    xq_ptr, _xqk = _as_f32_ptr(X_q, expected_len=M * H * HD, name="X_q")
+    xk_ptr, _xkk = _as_f32_ptr(X_k, expected_len=M * KVH * HD, name="X_k")
+    xv_ptr, _xvk = _as_f32_ptr(X_v, expected_len=M * KVH * HD, name="X_v")
+    wq_ptr, _wqk = _as_f32_ptr(W_q, expected_len=H * HD, name="W_q")
+    wk_ptr, _wkk = _as_f32_ptr(W_k, expected_len=KVH * HD, name="W_k")
+    cs_ptr, _csk = _as_f32_ptr(cos_table, expected_len=M * (HD // 2), name="cos_table")
+    sn_ptr, _snk = _as_f32_ptr(sin_table, expected_len=M * (HD // 2), name="sin_table")
+    ks_ptr, _ksk = _as_f32_ptr(K_scales, expected_len=KVH * max_seq, name="K_scales", writable=True)
+    vs_ptr, _vsk = _as_f32_ptr(V_scales, expected_len=KVH * max_seq, name="V_scales", writable=True)
+
+    q_out = array("f", [0.0]) * (M * H * HD)
+    qo_ptr = ctypes.cast(q_out.buffer_info()[0], _FLOAT_PTR)
+    if return_k_fp32:
+        k_out = array("f", [0.0]) * (M * KVH * HD)
+        ko_ptr = ctypes.cast(k_out.buffer_info()[0], _FLOAT_PTR)
+    else:
+        k_out = None
+        ko_ptr = ctypes.cast(0, _FLOAT_PTR)
+
+    _i8_ptr = ctypes.POINTER(ctypes.c_int8)
+    kc_ptr = ctypes.cast(K_cache_i8.buffer_info()[0], _i8_ptr)
+    vc_ptr = ctypes.cast(V_cache_i8.buffer_info()[0], _i8_ptr)
+
+    lib.ns_fused_rope_kv8_append(
+        M, H, KVH, HD,
+        xq_ptr, xk_ptr, xv_ptr, wq_ptr, wk_ptr, cs_ptr, sn_ptr,
+        float(eps), int(cache_pos), int(max_seq),
+        qo_ptr, ko_ptr, kc_ptr, ks_ptr, vc_ptr, vs_ptr,
+    )
+    return (q_out, k_out) if return_k_fp32 and k_out is not None else q_out
+
+
 __all__ = [
     "Q8_BLOCK_SIZE",
     "Q8_BLOCK_BYTES",
@@ -884,4 +995,6 @@ __all__ = [
     "moe_grouped_swiglu_fp32",
     "spec_tree_attn_flash",
     "verify_spec_tree_exact",
+    "flash_decode_splitk_fp32",
+    "fused_rope_kv8_append",
 ]

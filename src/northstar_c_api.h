@@ -143,6 +143,44 @@ NS_API void ns_verify_spec_tree_exact(
     int* out_num_tokens
 );
 
+// --- v4.2 Additions (v22.0.0): v55 Split-K Flash-Decoding GQA & v56 Fused RoPE + INT8 KV-Cache Append ---
+// Split-K Flash-Decoding Long-Context GQA (batch=1):
+//   Q: [H, HD], K: [KVH, L_kv, HD], V: [KVH, L_kv, HD], O: [H, HD]
+//   num_splits <= 0 auto-selects optimal Split-K parallelism across OpenMP threads.
+NS_API void ns_flash_decode_splitk_fp32(
+    int H, int KVH, int L_kv, int HD,
+    const float* Q,
+    const float* K,
+    const float* V,
+    float* O,
+    int num_splits
+);
+
+// Single-Pass Fused RMSNorm + Half-Split RoPE + Per-Head INT8 Symmetric KV-Cache Append:
+//   X_q: [M, H*HD], X_k: [M, KVH*HD], X_v: [M, KVH*HD], W_q: [H*HD], W_k: [KVH*HD]
+//   cos_table/sin_table: [M, HD/2]
+//   Q_out: [M, H*HD], K_out_fp32: optional [M, KVH*HD] (nullable)
+//   K_cache_i8/V_cache_i8: [KVH, max_seq, HD], K_scales/V_scales: [KVH, max_seq]
+NS_API void ns_fused_rope_kv8_append(
+    int M, int H, int KVH, int HD,
+    const float* X_q,
+    const float* X_k,
+    const float* X_v,
+    const float* W_q,
+    const float* W_k,
+    const float* cos_table,
+    const float* sin_table,
+    float eps,
+    int cache_pos,
+    int max_seq,
+    float* Q_out,
+    float* K_out_fp32,
+    int8_t* K_cache_i8,
+    float* K_scales,
+    int8_t* V_cache_i8,
+    float* V_scales
+);
+
 #ifdef __cplusplus
 } // extern "C"
 #endif

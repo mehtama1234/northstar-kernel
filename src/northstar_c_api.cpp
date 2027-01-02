@@ -17,6 +17,8 @@
 #include "../kernels/v41_streaming_sink_attn.hpp"
 #include "../kernels/v53_moe_grouped_gemm.hpp"
 #include "../kernels/v54_spec_tree_attn.hpp"
+#include "../kernels/v55_flash_decode_splitk.hpp"
+#include "../kernels/v56_fused_rope_kv8.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -28,7 +30,7 @@
 extern "C" {
 
 NS_API const char* ns_version(void) {
-    return "4.1.0";
+    return "4.2.0";
 }
 
 NS_API int ns_abi_version(void) {
@@ -460,6 +462,60 @@ NS_API void ns_verify_spec_tree_exact(
     }
     if (out_num_nodes) *out_num_nodes = static_cast<int>(res.accepted_nodes.size());
     if (out_num_tokens) *out_num_tokens = static_cast<int>(res.accepted_tokens.size());
+}
+
+// ============================================================================
+// C ABI v4.2 Additions (v22.0.0): v55 Split-K Flash-Decoding & v56 Fused KV8
+// ============================================================================
+
+NS_API void ns_flash_decode_splitk_fp32(
+    int H, int KVH, int L_kv, int HD,
+    const float* Q,
+    const float* K,
+    const float* V,
+    float* O,
+    int num_splits
+) {
+    if (H <= 0 || KVH <= 0 || (H % KVH) != 0 || L_kv <= 0 || HD <= 0 ||
+        !Q || !K || !V || !O) {
+        return;
+    }
+    northstar::kernels::v55::flash_decode_splitk_fp32_avx2_omp(
+        H, KVH, L_kv, HD, Q, K, V, O, num_splits
+    );
+}
+
+NS_API void ns_fused_rope_kv8_append(
+    int M, int H, int KVH, int HD,
+    const float* X_q,
+    const float* X_k,
+    const float* X_v,
+    const float* W_q,
+    const float* W_k,
+    const float* cos_table,
+    const float* sin_table,
+    float eps,
+    int cache_pos,
+    int max_seq,
+    float* Q_out,
+    float* K_out_fp32,
+    int8_t* K_cache_i8,
+    float* K_scales,
+    int8_t* V_cache_i8,
+    float* V_scales
+) {
+    if (M <= 0 || H <= 0 || KVH <= 0 || HD <= 0 || (HD % 2) != 0 ||
+        cache_pos < 0 || cache_pos + M > max_seq ||
+        !X_q || !X_k || !X_v || !W_q || !W_k || !cos_table || !sin_table ||
+        !Q_out || !K_cache_i8 || !K_scales || !V_cache_i8 || !V_scales) {
+        return;
+    }
+    northstar::kernels::v56::fused_rope_kv8_append_avx2_omp(
+        M, H, KVH, HD,
+        X_q, X_k, X_v, W_q, W_k, cos_table, sin_table,
+        eps, cache_pos, max_seq,
+        Q_out, K_out_fp32, K_cache_i8, K_scales, V_cache_i8, V_scales
+    );
 }
 
 } // extern "C"

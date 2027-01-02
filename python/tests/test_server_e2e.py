@@ -224,7 +224,7 @@ def run_e2e_suite() -> dict[str, Any]:
         status, _, health = _http_json(host, port, "GET", "/health")
         assert status == 200, f"/health returned {status}"
         assert health["status"] == "ok"
-        assert health["version"] == "4.1.0"
+        assert health["version"] == "4.2.0"
         assert isinstance(health["threads"], int) and health["threads"] >= 1
         assert health["silicon_class"] == SILICON_CLASS
         assert health["measured_on_silicon"] is True

@@ -50,6 +50,8 @@ EXPORTED_C_ABI_SYMBOLS: tuple[str, ...] = (
     "ns_moe_grouped_swiglu_fp32",
     "ns_spec_tree_attn_flash",
     "ns_verify_spec_tree_exact",
+    "ns_flash_decode_splitk_fp32",
+    "ns_fused_rope_kv8_append",
 )
 
 

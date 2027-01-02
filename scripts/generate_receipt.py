@@ -34,8 +34,12 @@ NEW_PINNED_ARTIFACTS = [
     "kernels/v52_multimodal_vlm_e2e.hpp",
     "kernels/v53_moe_grouped_gemm.hpp",
     "kernels/v54_spec_tree_attn.hpp",
+    "kernels/v55_flash_decode_splitk.hpp",
+    "kernels/v56_fused_rope_kv8.hpp",
     "oracle/oracle_speculative_moe.hpp",
     "oracle/ORACLE_V21.sha256",
+    "oracle/oracle_flash_decode_kv.hpp",
+    "oracle/ORACLE_V22.sha256",
     "bench/bench_v39_fp16_bf16.cpp",
     "bench/bench_v40_awq_int4.cpp",
     "bench/bench_v41_streaming_attn.cpp",
@@ -51,6 +55,8 @@ NEW_PINNED_ARTIFACTS = [
     "bench/bench_v52_multimodal.cpp",
     "scripts/bench_v53_moe_grouped.cpp",
     "scripts/bench_v54_spec_tree_attn.cpp",
+    "scripts/bench_v55_flash_decode.cpp",
+    "scripts/bench_v56_fused_rope_kv8.cpp",
     "src/northstar_c_api.h",
     "src/northstar_c_api.cpp",
     "tests/test_cabi_v4.py",
@@ -91,10 +97,12 @@ def main() -> int:
     v52 = load_json("results/v52_multimodal_4t.json")
     v53 = load_json("results/v53_moe_grouped_leaderboard.json")
     v54 = load_json("results/v54_spec_tree_attn_leaderboard.json")
+    v55 = load_json("results/v55_flash_decode_leaderboard.json")
+    v56 = load_json("results/v56_fused_rope_kv8_leaderboard.json")
 
     # Update schema & release
-    receipt["schema"] = "northstar_silicon_receipt.v21"
-    receipt["release"] = "v21.0.0"
+    receipt["schema"] = "northstar_silicon_receipt.v22"
+    receipt["release"] = "v22.0.0"
     receipt["generated_at_utc"] = datetime.now(timezone.utc).isoformat()
 
     # Recompute all pinned artifact SHA-256 hashes from disk
@@ -164,6 +172,8 @@ def main() -> int:
     v53_sum = v53["summary"]
     v54_sum = v54["summary"]
     v54_ar  = v54["ar_equivalence_audit"]
+    v55_sum = v55["summary"]
+    v56_sum = v56["summary"]
 
     v37_sum = v37["summary"]
     v37_str = (
@@ -207,6 +217,8 @@ def main() -> int:
     vs["v53_moe_grouped_gemm_verified"] = bool(v53.get("all_verified", False))
     vs["v54_spec_tree_attn_verified"] = bool(v54.get("all_verified", False))
     vs["v54_spec_tree_bit_exact_ar"] = bool(v54_ar.get("bit_exact_100pct", False))
+    vs["v55_flash_decode_splitk_verified"] = bool(v55.get("all_verified", False))
+    vs["v56_fused_rope_kv8_verified"] = bool(v56.get("all_verified", False))
     vs["asan_ubsan_16kernel_zero_errors"] = (
         bool(v37.get("all_passed", False)) and int(v37_sum["kernels_audited"]) >= 16
     )
@@ -224,6 +236,9 @@ def main() -> int:
     )
     vs["asan_ubsan_26kernel_zero_errors"] = (
         bool(v37.get("all_passed", False)) and int(v37_sum["kernels_audited"]) >= 26
+    )
+    vs["asan_ubsan_28kernel_zero_errors"] = (
+        bool(v37.get("all_passed", False)) and int(v37_sum["kernels_audited"]) >= 28
     )
     receipt["verification_status"] = vs
 
@@ -345,6 +360,22 @@ def main() -> int:
         "v54_spec_tree_attn_max_ram_reduction_x": round(float(v54_sum["max_score_ram_reduction_x"]), 1),
         "v54_spec_tree_attn_worst_err_vs_fp64": float(f"{float(v54['worst_max_abs_err']):.3e}"),
         "v54_spec_tree_ar_bit_exact_trees": f"{v54_ar['trees_bit_exact']}/{v54_ar['trees_tested']} (100%)",
+        "v37_asan_ubsan_kernels_passed": v37_str,
+    }
+
+    receipt["v22_0_0_highlights_4t"] = {
+        "v55_flash_decode_peak_gflops": round(float(v55_sum["peak_gflops"]), 2),
+        "v55_flash_decode_peak_gb_s": round(float(v55_sum["peak_effective_gb_s"]), 2),
+        "v55_flash_decode_max_speedup_vs_scalar": round(float(v55_sum["max_speedup_vs_scalar"]), 2),
+        "v55_flash_decode_min_speedup_vs_scalar": round(float(v55_sum["min_speedup_vs_scalar"]), 2),
+        "v55_flash_decode_max_ram_reduction_x": round(float(v55_sum["max_score_ram_reduction_x"]), 1),
+        "v55_flash_decode_worst_err_vs_fp64": float(f"{float(v55['worst_max_abs_err']):.3e}"),
+        "v56_fused_rope_kv8_peak_gb_s": round(float(v56_sum["peak_effective_gb_s"]), 2),
+        "v56_fused_rope_kv8_peak_gflops": round(float(v56_sum["peak_gflops"]), 2),
+        "v56_fused_rope_kv8_max_speedup_vs_unfused": round(float(v56_sum["max_speedup_vs_unfused"]), 2),
+        "v56_fused_rope_kv8_min_speedup_vs_unfused": round(float(v56_sum["min_speedup_vs_unfused"]), 2),
+        "v56_fused_rope_kv8_kv_data_compression_x": round(float(v56_sum["kv_data_compression_x"]), 2),
+        "v56_fused_rope_kv8_worst_qk_err_vs_fp64": float(f"{float(v56['worst_qk_max_abs_err']):.3e}"),
         "v37_asan_ubsan_kernels_passed": v37_str,
     }
 

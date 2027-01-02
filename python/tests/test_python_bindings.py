@@ -287,7 +287,7 @@ def test_version_and_threads() -> None:
     ver = nk.version()
     abi = nk.abi_version()
     threads = nk.num_threads()
-    assert ver == "4.1.0", f"Expected version 4.1.0, got {ver!r}"
+    assert ver == "4.2.0", f"Expected version 4.2.0, got {ver!r}"
     assert abi == 4, f"Expected ABI version 4, got {abi!r}"
     assert threads >= 1, f"Expected >= 1 OpenMP thread, got {threads}"
     print(f"[PASS] ns_version={ver}, ns_abi_version={abi}, ns_num_threads={threads}, lib={nk.lib_path()}")
@@ -639,6 +639,88 @@ def bench_decode_latency() -> None:
         )
 
 
+def test_flash_decode_splitk_and_fused_rope_kv8() -> None:
+    # 1) v55 Split-K Flash-Decoding GQA (odd H=6, KVH=2, L_kv=41, HD=34, S=4)
+    H, KVH, L_kv, HD = 6, 2, 41, 34
+    Q = _rand_f32(H * HD, seed=5501, scale=0.5)
+    K = _rand_f32(KVH * L_kv * HD, seed=5502, scale=0.5)
+    V = _rand_f32(KVH * L_kv * HD, seed=5503, scale=0.5)
+    O = nk.flash_decode_splitk_fp32(H, KVH, L_kv, HD, Q, K, V, num_splits=4)
+    ref = [0.0] * (H * HD)
+    sc = 1.0 / math.sqrt(float(HD))
+    gqa = H // KVH
+    for h in range(H):
+        kvh = h // gqa
+        scores = [
+            sum(float(Q[h * HD + d]) * float(K[(kvh * L_kv + j) * HD + d]) for d in range(HD)) * sc
+            for j in range(L_kv)
+        ]
+        mx = max(scores)
+        ws = [math.exp(s - mx) for s in scores]
+        sw = sum(ws)
+        for d in range(HD):
+            ref[h * HD + d] = sum(ws[j] * float(V[(kvh * L_kv + j) * HD + d]) for j in range(L_kv)) / sw
+    ae, _, _, _ = _metrics(O, ref)
+    assert ae < 1e-5, f"flash_decode_splitk_fp32 max_abs_err={ae}"
+
+    # 2) v56 Fused RMSNorm + RoPE + Per-Head INT8 KV-Cache Append (odd M=3, H=4, KVH=2, HD=22)
+    M, H2, KVH2, HD2, cache_pos, max_seq = 3, 4, 2, 22, 5, 16
+    D, D_kv, half = H2 * HD2, KVH2 * HD2, HD2 // 2
+    X_q = _rand_f32(M * D, seed=5601, scale=1.0)
+    X_k = _rand_f32(M * D_kv, seed=5602, scale=1.0)
+    X_v = _rand_f32(M * D_kv, seed=5603, scale=1.0)
+    W_q = _rand_f32(D, seed=5604, scale=1.0)
+    W_k = _rand_f32(D_kv, seed=5605, scale=1.0)
+    cos_t = array("f")
+    sin_t = array("f")
+    for m in range(M):
+        pos = float(cache_pos + m)
+        for i in range(half):
+            ang = pos / (500000.0 ** (2.0 * i / float(HD2)))
+            cos_t.append(math.cos(ang))
+            sin_t.append(math.sin(ang))
+    Kc = array("b", [0]) * (KVH2 * max_seq * HD2)
+    Ks = array("f", [0.0]) * (KVH2 * max_seq)
+    Vc = array("b", [0]) * (KVH2 * max_seq * HD2)
+    Vs = array("f", [0.0]) * (KVH2 * max_seq)
+    Q_out, K_out = nk.fused_rope_kv8_append(
+        M, H2, KVH2, HD2, X_q, X_k, X_v, W_q, W_k, cos_t, sin_t,
+        Kc, Ks, Vc, Vs, eps=1e-5, cache_pos=cache_pos, max_seq=max_seq, return_k_fp32=True,
+    )
+    # Verify Q_out and K_out vs exact FP64 + INT8 dequant roundtrip bound
+    ref_q = [0.0] * (M * D)
+    ref_k = [0.0] * (M * D_kv)
+    for m in range(M):
+        inv_q = 1.0 / math.sqrt(sum(float(X_q[m * D + d]) ** 2 for d in range(D)) / D + 1e-5)
+        for h in range(H2):
+            base = m * D + h * HD2
+            for i in range(half):
+                x0 = float(X_q[base + i]) * inv_q * float(W_q[h * HD2 + i])
+                x1 = float(X_q[base + i + half]) * inv_q * float(W_q[h * HD2 + i + half])
+                c, s = float(cos_t[m * half + i]), float(sin_t[m * half + i])
+                ref_q[base + i] = x0 * c - x1 * s
+                ref_q[base + i + half] = x0 * s + x1 * c
+        inv_k = 1.0 / math.sqrt(sum(float(X_k[m * D_kv + d]) ** 2 for d in range(D_kv)) / D_kv + 1e-5)
+        for kvh in range(KVH2):
+            base = m * D_kv + kvh * HD2
+            for i in range(half):
+                x0 = float(X_k[base + i]) * inv_k * float(W_k[kvh * HD2 + i])
+                x1 = float(X_k[base + i + half]) * inv_k * float(W_k[kvh * HD2 + i + half])
+                c, s = float(cos_t[m * half + i]), float(sin_t[m * half + i])
+                ref_k[base + i] = x0 * c - x1 * s
+                ref_k[base + i + half] = x0 * s + x1 * c
+            kv_idx = kvh * max_seq + cache_pos + m
+            sk, sv = float(Ks[kv_idx]), float(Vs[kv_idx])
+            assert sk > 0.0 and sv > 0.0
+            for d in range(HD2):
+                assert abs(Kc[kv_idx * HD2 + d] * sk - ref_k[base + d]) <= 0.501 * sk + 1e-5
+                assert abs(Vc[kv_idx * HD2 + d] * sv - float(X_v[base + d])) <= 0.501 * sv + 1e-5
+    ae_q, _, _, _ = _metrics(Q_out, ref_q)
+    ae_k, _, _, _ = _metrics(K_out, ref_k)
+    assert ae_q < 1e-5 and ae_k < 1e-5, f"fused_rope_kv8_append errs: q={ae_q}, k={ae_k}"
+    print(f"[PASS] v55 flash_decode_splitk_fp32 (err={ae:.2e}) & v56 fused_rope_kv8_append (q={ae_q:.2e}, k={ae_k:.2e})")
+
+
 def main() -> None:
     test_version_and_threads()
     test_quantize_q8_and_q4()
@@ -650,6 +732,7 @@ def main() -> None:
     test_pack_and_bitnet_ternary_matmul()
     test_mamba2_step_decode()
     test_avx2_topk_topp_sample()
+    test_flash_decode_splitk_and_fused_rope_kv8()
     test_validation_guards()
     bench_decode_latency()
     print("\nALL PYTHON BINDING TESTS PASSED (100%).")

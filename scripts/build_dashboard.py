@@ -80,6 +80,8 @@ OPTIONAL_SPECS: list[tuple[str, str, str, list[str]]] = [
     ("v52", "v51-v52", "v52_multimodal_vlm_e2e", ["v52_multimodal_4t.json"]),
     ("v53", "v53-v54", "v53_moe_grouped_gemm", ["v53_moe_grouped_leaderboard.json"]),
     ("v54", "v53-v54", "v54_spec_tree_attn", ["v54_spec_tree_attn_leaderboard.json"]),
+    ("v55", "v55-v56", "v55_flash_decode_splitk", ["v55_flash_decode_leaderboard.json"]),
+    ("v56", "v55-v56", "v56_fused_rope_kv8", ["v56_fused_rope_kv8_leaderboard.json"]),
 ]
 
 OPTIONAL_FILES = [spec[3][0] for spec in OPTIONAL_SPECS]
@@ -489,6 +491,20 @@ def extract_optional_milestone_rows(
                     f"{fmt_num(item.get('gflops'), 2)} GF/s · "
                     f"{fmt_num(item.get('speedup_vs_scalar'), 2)}x vs scalar · "
                     f"O(1) tile {fmt_num(item.get('score_ram_reduction_x'), 0)}x RAM cut"
+                )
+            elif milestone == "v55" and item.get("S_splits") is not None:
+                notes = (
+                    f"L_kv={item.get('L_kv', 0)} H={item.get('H', 32)}/{item.get('KVH', 8)} HD={item.get('HD', 128)} S={item.get('S_splits', 4)} · "
+                    f"{fmt_num(item.get('gflops'), 2)} GF/s · "
+                    f"{fmt_num(item.get('effective_gb_s'), 2)} GB/s · "
+                    f"{fmt_num(item.get('speedup_vs_scalar'), 2)}x vs scalar"
+                )
+            elif milestone == "v56" and item.get("kv_data_compression_x") is not None:
+                notes = (
+                    f"D={item.get('D', 0)} M={item.get('M', 0)} H={item.get('H', 0)}/{item.get('KVH', 0)} · "
+                    f"{fmt_num(item.get('effective_gb_s'), 2)} GB/s · "
+                    f"{fmt_num(item.get('speedup_vs_unfused'), 2)}x vs unfused · "
+                    f"{fmt_num(item.get('kv_data_compression_x'), 2)}x INT8 KV cut"
                 )
             elif milestone == "v28" and "gcc_ms" in item and "clang_ms" in item:
                 notes = (
@@ -1311,6 +1327,7 @@ def build_payload() -> dict[str, Any]:
         "has_v49_v50": "v49-v50" in present_cats,
         "has_v51_v52": "v51-v52" in present_cats,
         "has_v53_v54": "v53-v54" in present_cats,
+        "has_v55_v56": "v55-v56" in present_cats,
         "inventory": inventory,
     }
 
@@ -1585,7 +1602,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <section class="panel" aria-label="Filterable Kernel Leaderboard">
     <div class="panel-head">
       <div>
-        <h2 class="panel-title">Verified Kernel Milestone Leaderboard (v0–v54)</h2>
+        <h2 class="panel-title">Verified Kernel Milestone Leaderboard (v0–v56)</h2>
         <p class="panel-sub" id="row-count-label">Loading verified rows…</p>
       </div>
       <div class="tabs" id="cat-tabs">
@@ -1726,6 +1743,7 @@ const DATA = __DASHBOARD_DATA__;
     [DATA.has_v49_v50, "v49-v50", "v49–v50 SpMM-GNN/Conv2D"],
     [DATA.has_v51_v52, "v51-v52", "v51–v52 Flash-CrossAttn/Multimodal-VLM"],
     [DATA.has_v53_v54, "v53-v54", "v53–v54 MoE-Grouped/Spec-TreeAttn"],
+    [DATA.has_v55_v56, "v55-v56", "v55–v56 SplitK-FlashDecode/Fused-RoPE-KV8"],
   ];
   optTabs.forEach(([enabled, cat, label]) => {
     if (!enabled) return;

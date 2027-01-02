@@ -23,18 +23,18 @@
   "all_ok": true,
   "all_verified": true,
   "summary": {
-    "b1_agg_tok_per_s": 151.26,
-    "b1_p50_step_ms": 6.355,
-    "b1_p99_step_ms": 9.700,
-    "b8_agg_tok_per_s": 644.83,
-    "b8_p50_step_ms": 12.181,
-    "b8_p99_step_ms": 14.833,
-    "b8_scaling_vs_b1": 4.26,
+    "b1_agg_tok_per_s": 159.20,
+    "b1_p50_step_ms": 5.908,
+    "b1_p99_step_ms": 8.513,
+    "b8_agg_tok_per_s": 743.60,
+    "b8_p50_step_ms": 10.504,
+    "b8_p99_step_ms": 14.463,
+    "b8_scaling_vs_b1": 4.67,
     "kv_memory_o1_kb_per_stream": 136.00
   },
   "results": [
-    {"workload":"continuous_batched_serving","split":"serving","shape":"B1_D1024_V32K_32step","impl":"v48_unified_serving_4t","threads":4,"batch_size":1,"steps":32,"total_tokens":32,"exact_tokens":32,"median_ms":6.355,"p50_step_ms":6.355,"p99_step_ms":9.700,"tok_per_s":151.26,"speedup_vs_b1":1.000,"kv_kb_total":136.00,"max_abs_err":4.470e-06,"verified":true},
-    {"workload":"continuous_batched_serving","split":"serving","shape":"B4_D1024_V32K_32step","impl":"v48_unified_serving_4t","threads":4,"batch_size":4,"steps":32,"total_tokens":128,"exact_tokens":128,"median_ms":11.293,"p50_step_ms":11.293,"p99_step_ms":17.263,"tok_per_s":346.23,"speedup_vs_b1":2.289,"kv_kb_total":544.00,"max_abs_err":4.873e-06,"verified":true},
-    {"workload":"continuous_batched_serving","split":"serving","shape":"B8_D1024_V32K_32step","impl":"v48_unified_serving_4t","threads":4,"batch_size":8,"steps":32,"total_tokens":256,"exact_tokens":256,"median_ms":12.181,"p50_step_ms":12.181,"p99_step_ms":14.833,"tok_per_s":644.83,"speedup_vs_b1":4.263,"kv_kb_total":1088.00,"max_abs_err":4.873e-06,"verified":true}
+    {"workload":"continuous_batched_serving","split":"serving","shape":"B1_D1024_V32K_32step","impl":"v48_unified_serving_4t","threads":4,"batch_size":1,"steps":32,"total_tokens":32,"exact_tokens":32,"median_ms":5.908,"p50_step_ms":5.908,"p99_step_ms":8.513,"tok_per_s":159.20,"speedup_vs_b1":1.000,"kv_kb_total":136.00,"max_abs_err":4.470e-06,"verified":true},
+    {"workload":"continuous_batched_serving","split":"serving","shape":"B4_D1024_V32K_32step","impl":"v48_unified_serving_4t","threads":4,"batch_size":4,"steps":32,"total_tokens":128,"exact_tokens":128,"median_ms":9.620,"p50_step_ms":9.620,"p99_step_ms":11.718,"tok_per_s":410.61,"speedup_vs_b1":2.579,"kv_kb_total":544.00,"max_abs_err":4.873e-06,"verified":true},
+    {"workload":"continuous_batched_serving","split":"serving","shape":"B8_D1024_V32K_32step","impl":"v48_unified_serving_4t","threads":4,"batch_size":8,"steps":32,"total_tokens":256,"exact_tokens":256,"median_ms":10.504,"p50_step_ms":10.504,"p99_step_ms":14.463,"tok_per_s":743.60,"speedup_vs_b1":4.671,"kv_kb_total":1088.00,"max_abs_err":4.873e-06,"verified":true}
   ]
 }
