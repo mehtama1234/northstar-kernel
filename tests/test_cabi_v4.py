@@ -57,6 +57,8 @@ ALL_CABI_V4_SYMBOLS = [
     "ns_sparse24_int8_gemm",
     "ns_gla_chunk_attn_fp32",
     "ns_paged_kv4_decode_gqa",
+    "ns_kernel_mla_compressed_kv",
+    "ns_kernel_fp8_e4m3_gemm",
 ]
 
 
@@ -249,7 +251,7 @@ def main() -> int:
     abi = int(lib.ns_abi_version())
     threads = int(lib.ns_num_threads())
     missing = [s for s in ALL_CABI_V4_SYMBOLS if not hasattr(lib, s)]
-    assert ver == "4.4.0", f"Expected ns_version=='4.4.0', got {ver!r}"
+    assert ver == "4.5.0", f"Expected ns_version=='4.5.0', got {ver!r}"
     assert abi == 4, f"Expected ns_abi_version==4, got {abi}"
     assert not missing, f"Missing C ABI v4.0 symbols: {missing}"
 
@@ -382,7 +384,7 @@ def main() -> int:
     sys.path.insert(0, str(ROOT / "python"))
     import northstar_kernel as nk  # noqa: E402
 
-    assert nk.version() == "4.4.0" and nk.abi_version() == 4
+    assert nk.version() == "4.5.0" and nk.abi_version() == 4
     w_q8 = nk.quantize_q8_0(4, 64, _rand_f32(4 * 64, seed=99))
     y_q8 = nk.q8_matmul_fast(1, 4, 64, _rand_f32(64, seed=100), w_q8)
     assert len(y_q8) == 4 and all(math.isfinite(v) for v in y_q8)
@@ -808,6 +810,74 @@ def main() -> int:
         "shapes": ["H=6,KVH=2,L=53,HD=37 (paged INT4 g32)"],
         "max_abs_err_vs_fp64": float(f"{pkv_err:.3e}"),
         "tolerance": 1e-5,
+        "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+        "passed": True,
+    })
+
+    # 11. C ABI v4.5 checks: v61 MLA & v62 OCP FP8 E4M3 Block-128 GEMM + SwiGLU
+    t0 = time.perf_counter()
+    H_m, S_m, dh_m, dc_m = 4, 29, 19, 13
+    Q_m = _rand_f32(H_m * S_m * dh_m, seed=6111, scale=0.3)
+    C_m = _rand_f32(S_m * dc_m, seed=6112, scale=0.3)
+    Wuk_m = _rand_f32(H_m * dh_m * dc_m, seed=6113, scale=0.25)
+    Wuv_m = _rand_f32(H_m * dh_m * dc_m, seed=6114, scale=0.25)
+    O_m = nk.mla_compressed_kv(H_m, S_m, dh_m, dc_m, Q_m, C_m, Wuk_m, Wuv_m, causal=True)
+    inv_sqm = 1.0 / math.sqrt(float(dh_m))
+    ref_om = [0.0] * (H_m * S_m * dh_m)
+    for h in range(H_m):
+        Km = [[sum(float(Wuk_m[(h * dh_m + d) * dc_m + r]) * float(C_m[t * dc_m + r]) for r in range(dc_m)) for d in range(dh_m)] for t in range(S_m)]
+        Vm = [[sum(float(Wuv_m[(h * dh_m + d) * dc_m + r]) * float(C_m[t * dc_m + r]) for r in range(dc_m)) for d in range(dh_m)] for t in range(S_m)]
+        for i in range(S_m):
+            sc = [sum(float(Q_m[(h * S_m + i) * dh_m + d]) * Km[j][d] for d in range(dh_m)) * inv_sqm for j in range(i + 1)]
+            ms = max(sc)
+            ws = [math.exp(v - ms) for v in sc]
+            invs = 1.0 / sum(ws)
+            for d in range(dh_m):
+                ref_om[(h * S_m + i) * dh_m + d] = sum(ws[j] * invs * Vm[j][d] for j in range(i + 1))
+    mla_err, mla_fin = _max_abs_err(O_m, ref_om)
+    assert mla_fin and mla_err < 1e-4, f"ns_kernel_mla_compressed_kv err={mla_err}"
+    checks.append({
+        "symbol": "ns_kernel_mla_compressed_kv",
+        "shapes": ["H=4,S=29,dh=19,dc=13 (causal MLA)"],
+        "max_abs_err_vs_fp64": float(f"{mla_err:.3e}"),
+        "tolerance": 1e-4,
+        "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+        "passed": True,
+    })
+
+    t0 = time.perf_counter()
+    M_f, N_f, K_f = 7, 23, 195
+    nb_f = (K_f + 127) // 128
+    rng_f = random.Random(6211)
+    X_f = _rand_f32(M_f * K_f, seed=6212, scale=0.35)
+    valid_e4m3 = [c for c in range(256) if c not in (0x7F, 0xFF)]
+    Wg_qf = array("B", [rng_f.choice(valid_e4m3) for _ in range(N_f * K_f)])
+    Wu_qf = array("B", [rng_f.choice(valid_e4m3) for _ in range(N_f * K_f)])
+    Wg_sf = array("f", [rng_f.uniform(0.001, 0.005) for _ in range(N_f * nb_f)])
+    Wu_sf = array("f", [rng_f.uniform(0.001, 0.005) for _ in range(N_f * nb_f)])
+    Y_f = nk.fp8_e4m3_gemm(M_f, N_f, K_f, X_f, Wg_qf, Wg_sf, Wu_qf, Wu_sf)
+    def _e4m3_dec(c: int) -> float:
+        s = (c >> 7) & 1
+        e = (c >> 3) & 0xF
+        m = c & 0x7
+        v = math.ldexp(float(m), -9) if e == 0 else math.ldexp(1.0 + m * 0.125, e - 7)
+        return -v if s else v
+    ref_yf = [0.0] * (M_f * N_f)
+    for m in range(M_f):
+        for n in range(N_f):
+            ga, ua = 0.0, 0.0
+            for b in range(nb_f):
+                k0, k1 = b * 128, min((b + 1) * 128, K_f)
+                ga += sum(float(X_f[m * K_f + k]) * _e4m3_dec(Wg_qf[n * K_f + k]) for k in range(k0, k1)) * float(Wg_sf[n * nb_f + b])
+                ua += sum(float(X_f[m * K_f + k]) * _e4m3_dec(Wu_qf[n * K_f + k]) for k in range(k0, k1)) * float(Wu_sf[n * nb_f + b])
+            ref_yf[m * N_f + n] = (ga / (1.0 + math.exp(-ga))) * ua
+    fp8_err, fp8_fin = _max_abs_err(Y_f, ref_yf)
+    assert fp8_fin and fp8_err < 1e-4, f"ns_kernel_fp8_e4m3_gemm err={fp8_err}"
+    checks.append({
+        "symbol": "ns_kernel_fp8_e4m3_gemm",
+        "shapes": ["M=7,N=23,K=195 (E4M3 block-128 SwiGLU)"],
+        "max_abs_err_vs_fp64": float(f"{fp8_err:.3e}"),
+        "tolerance": 1e-4,
         "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
         "passed": True,
     })

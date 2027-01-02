@@ -1,0 +1,93 @@
+{
+  "kernel": "v61_mla_compressed_kv",
+  "title": "AVX2+FMA+OpenMP Multi-Head Latent Attention (MLA — Compressed KV Latent Cache)",
+  "measured_on_silicon": true,
+  "gpu_measured": false,
+  "omp_threads": 4,
+  "oracle_lock": "oracle/ORACLE_V25.sha256",
+  "all_verified": true,
+  "worst_max_abs_err": 2.980232e-07,
+  "summary": {
+    "peak_gflops": 34.15,
+    "max_speedup_vs_scalar": 9.98,
+    "min_speedup_vs_scalar": 6.84,
+    "max_kv_compression_x": 32.00,
+    "min_kv_compression_x": 8.00,
+    "workloads_verified": 6,
+    "total_workloads": 6
+  },
+  "results": [
+    {
+      "workload": "H8_S256_dh64_dc64",
+      "H": 8, "S": 256, "d_h": 64, "d_c": 64, "causal": 1, "threads": 4,
+      "median_ms": 4.8719,
+      "scalar_ms": 33.3098,
+      "gflops": 20.72,
+      "speedup_vs_scalar": 6.84,
+      "kv_compression_x": 16.00,
+      "max_abs_err_vs_fp64": 1.788139e-07,
+      "nan_inf": 0,
+      "verified": true
+    },
+    {
+      "workload": "H8_S512_dh64_dc64",
+      "H": 8, "S": 512, "d_h": 64, "d_c": 64, "causal": 1, "threads": 4,
+      "median_ms": 12.2303,
+      "scalar_ms": 107.4083,
+      "gflops": 27.48,
+      "speedup_vs_scalar": 8.78,
+      "kv_compression_x": 16.00,
+      "max_abs_err_vs_fp64": 1.788139e-07,
+      "nan_inf": 0,
+      "verified": true
+    },
+    {
+      "workload": "H8_S1024_dh64_dc64",
+      "H": 8, "S": 1024, "d_h": 64, "d_c": 64, "causal": 1, "threads": 4,
+      "median_ms": 42.0778,
+      "scalar_ms": 420.1196,
+      "gflops": 28.73,
+      "speedup_vs_scalar": 9.98,
+      "kv_compression_x": 16.00,
+      "max_abs_err_vs_fp64": 1.192093e-07,
+      "nan_inf": 0,
+      "verified": true
+    },
+    {
+      "workload": "H8_S512_dh64_dc32",
+      "H": 8, "S": 512, "d_h": 64, "d_c": 32, "causal": 1, "threads": 4,
+      "median_ms": 14.3237,
+      "scalar_ms": 98.0646,
+      "gflops": 11.73,
+      "speedup_vs_scalar": 6.85,
+      "kv_compression_x": 32.00,
+      "max_abs_err_vs_fp64": 5.960464e-08,
+      "nan_inf": 0,
+      "verified": true
+    },
+    {
+      "workload": "H16_S512_dh64_dc64",
+      "H": 16, "S": 512, "d_h": 64, "d_c": 64, "causal": 1, "threads": 4,
+      "median_ms": 24.0602,
+      "scalar_ms": 218.4763,
+      "gflops": 27.94,
+      "speedup_vs_scalar": 9.08,
+      "kv_compression_x": 32.00,
+      "max_abs_err_vs_fp64": 1.788139e-07,
+      "nan_inf": 0,
+      "verified": true
+    },
+    {
+      "workload": "H8_S512_dh64_dc128",
+      "H": 8, "S": 512, "d_h": 64, "d_c": 128, "causal": 1, "threads": 4,
+      "median_ms": 19.6831,
+      "scalar_ms": 135.1217,
+      "gflops": 34.15,
+      "speedup_vs_scalar": 6.86,
+      "kv_compression_x": 8.00,
+      "max_abs_err_vs_fp64": 2.980232e-07,
+      "nan_inf": 0,
+      "verified": true
+    }
+  ]
+}

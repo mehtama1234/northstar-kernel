@@ -23,6 +23,8 @@
 #include "../kernels/v58_sparse24_int8_gemm.hpp"
 #include "../kernels/v59_gla_chunk_attn.hpp"
 #include "../kernels/v60_paged_kv4_decode.hpp"
+#include "../kernels/v61_mla_compressed_kv.hpp"
+#include "../kernels/v62_fp8_e4m3_gemm_swiglu.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -34,7 +36,7 @@
 extern "C" {
 
 NS_API const char* ns_version(void) {
-    return "4.4.0";
+    return "4.5.0";
 }
 
 NS_API int ns_abi_version(void) {
@@ -601,6 +603,43 @@ NS_API void ns_paged_kv4_decode_gqa(
     northstar::kernels::v60::paged_kv4_decode_gqa_avx2_omp(
         H, KVH, L_kv, HD, num_blocks, block_table,
         Q, K_blocks_q4, K_scales, V_blocks_q4, V_scales, O
+    );
+}
+
+// ============================================================================
+// C ABI v4.5 Additions (v25.0.0): v61 MLA & v62 FP8 E4M3 Block-128 GEMM+SwiGLU
+// ============================================================================
+
+NS_API void ns_kernel_mla_compressed_kv(
+    int H, int S, int d_h, int d_c, int causal,
+    const float* Q,
+    const float* C_kv,
+    const float* W_uk,
+    const float* W_uv,
+    float* O
+) {
+    if (H <= 0 || S <= 0 || d_h <= 0 || d_c <= 0 || !Q || !C_kv || !W_uk || !W_uv || !O) {
+        return;
+    }
+    northstar::kernels::v61::mla_compressed_kv_avx2_omp(
+        H, S, d_h, d_c, causal, Q, C_kv, W_uk, W_uv, O
+    );
+}
+
+NS_API void ns_kernel_fp8_e4m3_gemm(
+    int M, int N, int K,
+    const float* X,
+    const uint8_t* W_gate_q8,
+    const float* W_gate_scales,
+    const uint8_t* W_up_q8,
+    const float* W_up_scales,
+    float* Y
+) {
+    if (M <= 0 || N <= 0 || K <= 0 || !X || !W_gate_q8 || !W_gate_scales || !Y) {
+        return;
+    }
+    northstar::kernels::v62::fp8_e4m3_gemm_swiglu_avx2_omp(
+        M, N, K, X, W_gate_q8, W_gate_scales, W_up_q8, W_up_scales, Y
     );
 }
 

@@ -293,6 +293,18 @@ def _load_library() -> tuple[Path, ctypes.CDLL]:
     ]
     cdll.ns_paged_kv4_decode_gqa.restype = None
 
+    cdll.ns_kernel_mla_compressed_kv.argtypes = [
+        ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        _FLOAT_PTR, _FLOAT_PTR, _FLOAT_PTR, _FLOAT_PTR, _FLOAT_PTR,
+    ]
+    cdll.ns_kernel_mla_compressed_kv.restype = None
+
+    cdll.ns_kernel_fp8_e4m3_gemm.argtypes = [
+        ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        _FLOAT_PTR, _U8_PTR, _FLOAT_PTR, _U8_PTR, _FLOAT_PTR, _FLOAT_PTR,
+    ]
+    cdll.ns_kernel_fp8_e4m3_gemm.restype = None
+
     return path, cdll
 
 
@@ -1159,6 +1171,74 @@ def paged_kv4_decode_gqa(
     return o_buf
 
 
+def mla_compressed_kv(
+    H: int,
+    S: int,
+    d_h: int,
+    d_c: int,
+    Q: FloatBuffer,
+    C_kv: FloatBuffer,
+    W_uk: FloatBuffer,
+    W_uv: FloatBuffer,
+    causal: bool = True,
+    out: Optional[FloatBuffer] = None,
+) -> FloatBuffer:
+    """Run v61 AVX2+FMA+OpenMP Multi-Head Latent Attention (MLA — Compressed KV Latent Cache)."""
+    if H <= 0 or S <= 0 or d_h <= 0 or d_c <= 0:
+        raise ValueError(f"Invalid v61 MLA dimensions: H={H}, S={S}, d_h={d_h}, d_c={d_c}")
+    q_ptr, _qk = _as_f32_ptr(Q, expected_len=H * S * d_h, name="Q")
+    c_ptr, _ck = _as_f32_ptr(C_kv, expected_len=S * d_c, name="C_kv")
+    wuk_ptr, _wukk = _as_f32_ptr(W_uk, expected_len=H * d_h * d_c, name="W_uk")
+    wuv_ptr, _wuvk = _as_f32_ptr(W_uv, expected_len=H * d_h * d_c, name="W_uv")
+    o_buf = _alloc_f32(H * S * d_h) if out is None else out
+    o_ptr, _ok = _as_f32_ptr(o_buf, expected_len=H * S * d_h, name="out", writable=True)
+    lib.ns_kernel_mla_compressed_kv(
+        H, S, d_h, d_c, 1 if causal else 0, q_ptr, c_ptr, wuk_ptr, wuv_ptr, o_ptr
+    )
+    return o_buf
+
+
+def fp8_e4m3_gemm(
+    M: int,
+    N: int,
+    K: int,
+    X: FloatBuffer,
+    W_gate_q8: Union[array, bytes, bytearray, list, tuple],
+    W_gate_scales: FloatBuffer,
+    W_up_q8: Optional[Union[array, bytes, bytearray, list, tuple]] = None,
+    W_up_scales: Optional[FloatBuffer] = None,
+    out: Optional[FloatBuffer] = None,
+) -> FloatBuffer:
+    """Run v62 AVX2+FMA+OpenMP OCP FP8 (E4M3fn) Block-128 Scaled GEMM or Fused SwiGLU MLP."""
+    if M <= 0 or N <= 0 or K <= 0:
+        raise ValueError(f"Invalid v62 FP8 dimensions: M={M}, N={N}, K={K}")
+    nb = (K + 127) // 128
+    x_ptr, _xk = _as_f32_ptr(X, expected_len=M * K, name="X")
+    sg_ptr, _sgk = _as_f32_ptr(W_gate_scales, expected_len=N * nb, name="W_gate_scales")
+    wg_arr = W_gate_q8 if isinstance(W_gate_q8, array) and W_gate_q8.typecode == "B" else array("B", W_gate_q8)
+    if len(wg_arr) != N * K:
+        raise ValueError(f"W_gate_q8 length {len(wg_arr)} != expected ({N * K})")
+    _u8_ptr = ctypes.POINTER(ctypes.c_uint8)
+    wg_ptr = ctypes.cast(wg_arr.buffer_info()[0], _u8_ptr)
+
+    if W_up_q8 is not None and W_up_scales is not None:
+        su_ptr, _suk = _as_f32_ptr(W_up_scales, expected_len=N * nb, name="W_up_scales")
+        wu_arr = W_up_q8 if isinstance(W_up_q8, array) and W_up_q8.typecode == "B" else array("B", W_up_q8)
+        if len(wu_arr) != N * K:
+            raise ValueError(f"W_up_q8 length {len(wu_arr)} != expected ({N * K})")
+        wu_ptr = ctypes.cast(wu_arr.buffer_info()[0], _u8_ptr)
+    else:
+        wu_arr = None
+        wu_ptr = ctypes.cast(0, _u8_ptr)
+        su_ptr = ctypes.cast(0, _FLOAT_PTR)
+        _suk = None
+
+    y_buf = _alloc_f32(M * N) if out is None else out
+    y_ptr, _yk = _as_f32_ptr(y_buf, expected_len=M * N, name="out", writable=True)
+    lib.ns_kernel_fp8_e4m3_gemm(M, N, K, x_ptr, wg_ptr, sg_ptr, wu_ptr, su_ptr, y_ptr)
+    return y_buf
+
+
 __all__ = [
     "Q8_BLOCK_SIZE",
     "Q8_BLOCK_BYTES",
@@ -1195,4 +1275,6 @@ __all__ = [
     "sparse24_int8_gemm",
     "gla_chunk_attn_fp32",
     "paged_kv4_decode_gqa",
+    "mla_compressed_kv",
+    "fp8_e4m3_gemm",
 ]

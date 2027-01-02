@@ -1,0 +1,30 @@
+{
+  "release": "v25.0.0",
+  "measured_on_silicon": true,
+  "gpu_measured": false,
+  "omp_threads": 4,
+  "oracle_lock": "oracle/ORACLE_V25.sha256",
+  "all_verified": true,
+  "v61_mla_compressed_kv": {
+    "H": 8, "S": 512, "d_h": 64, "d_c": 64,
+    "median_ms": 13.0251,
+    "scalar_ms": 111.0152,
+    "gflops": 25.80,
+    "speedup_vs_scalar": 8.52,
+    "kv_compression_x": 16.00,
+    "max_abs_err_vs_fp64": 1.788139e-07,
+    "verified": true
+  },
+  "v62_fp8_e4m3_gemm_swiglu": {
+    "M": 32, "N": 2048, "K": 1024, "block_size": 128,
+    "median_ms": 12.4491,
+    "scalar_ms": 3289.3688,
+    "gflops": 21.56,
+    "speedup_vs_scalar": 264.22,
+    "weight_compression_vs_fp16": 2.00,
+    "weight_compression_vs_fp32": 4.00,
+    "max_abs_err_vs_fp64": 1.907349e-06,
+    "rel_l2_vs_fp64": 1.607596e-07,
+    "verified": true
+  }
+}

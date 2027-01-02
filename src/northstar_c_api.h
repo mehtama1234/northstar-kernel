@@ -242,6 +242,32 @@ NS_API void ns_paged_kv4_decode_gqa(
     float* O
 );
 
+// --- v4.5 Additions (v25.0.0): v61 Multi-Head Latent Attention & v62 FP8 E4M3 Block-128 GEMM+SwiGLU ---
+// Multi-Head Latent Attention (MLA — Compressed KV Latent Cache, absorbed-weight exact):
+//   Q: [H, S, d_h], C_kv: [S, d_c], W_uk: [H, d_h, d_c], W_uv: [H, d_h, d_c], O: [H, S, d_h]
+//   causal: 1 for causal mask (j <= i), 0 for full attention
+NS_API void ns_kernel_mla_compressed_kv(
+    int H, int S, int d_h, int d_c, int causal,
+    const float* Q,
+    const float* C_kv,
+    const float* W_uk,
+    const float* W_uv,
+    float* O
+);
+
+// OCP FP8 (E4M3fn) Block-128 Scaled GEMM / Fused SwiGLU MLP:
+//   X: [M, K], W_gate_q8: [N, K] uint8_t, W_gate_scales: [N, ceil(K/128)] float, Y: [M, N]
+//   W_up_q8 / W_up_scales: optional (nullable); if non-null, computes fused SiLU(X W_gate^T) * (X W_up^T)
+NS_API void ns_kernel_fp8_e4m3_gemm(
+    int M, int N, int K,
+    const float* X,
+    const uint8_t* W_gate_q8,
+    const float* W_gate_scales,
+    const uint8_t* W_up_q8,
+    const float* W_up_scales,
+    float* Y
+);
+
 #ifdef __cplusplus
 } // extern "C"
 #endif

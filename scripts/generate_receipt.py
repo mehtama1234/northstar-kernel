@@ -40,6 +40,8 @@ NEW_PINNED_ARTIFACTS = [
     "kernels/v58_sparse24_int8_gemm.hpp",
     "kernels/v59_gla_chunk_attn.hpp",
     "kernels/v60_paged_kv4_decode.hpp",
+    "kernels/v61_mla_compressed_kv.hpp",
+    "kernels/v62_fp8_e4m3_gemm_swiglu.hpp",
     "oracle/oracle_speculative_moe.hpp",
     "oracle/ORACLE_V21.sha256",
     "oracle/oracle_flash_decode_kv.hpp",
@@ -48,6 +50,8 @@ NEW_PINNED_ARTIFACTS = [
     "oracle/ORACLE_V23.sha256",
     "oracle/oracle_gla_paged_kv4.hpp",
     "oracle/ORACLE_V24.sha256",
+    "oracle/oracle_mla_fp8_e4m3.hpp",
+    "oracle/ORACLE_V25.sha256",
     "bench/bench_v39_fp16_bf16.cpp",
     "bench/bench_v40_awq_int4.cpp",
     "bench/bench_v41_streaming_attn.cpp",
@@ -61,6 +65,7 @@ NEW_PINNED_ARTIFACTS = [
     "bench/bench_v50_conv2d.cpp",
     "bench/bench_v51_cross_attn.cpp",
     "bench/bench_v52_multimodal.cpp",
+    "bench/bench_v25.cpp",
     "scripts/bench_v53_moe_grouped.cpp",
     "scripts/bench_v54_spec_tree_attn.cpp",
     "scripts/bench_v55_flash_decode.cpp",
@@ -69,9 +74,13 @@ NEW_PINNED_ARTIFACTS = [
     "scripts/bench_v58_sparse24_int8.cpp",
     "scripts/bench_v59_gla_chunk.cpp",
     "scripts/bench_v60_paged_kv4_decode.cpp",
+    "scripts/bench_v61_mla_compressed_kv.cpp",
+    "scripts/bench_v62_fp8_e4m3_swiglu.cpp",
     "src/northstar_c_api.h",
     "src/northstar_c_api.cpp",
     "tests/test_cabi_v4.py",
+    "tests/test_cabi_v45.py",
+    "tests/test_v61_v62_oracle.cpp",
     "scripts/generate_receipt.py",
     "scripts/run_all_gates.sh",
 ]
@@ -115,10 +124,12 @@ def main() -> int:
     v58 = load_json("results/v58_sparse24_int8_leaderboard.json")
     v59 = load_json("results/v59_gla_chunk_leaderboard.json")
     v60 = load_json("results/v60_paged_kv4_leaderboard.json")
+    v61 = load_json("results/v61_mla_compressed_kv_leaderboard.json")
+    v62 = load_json("results/v62_fp8_e4m3_swiglu_leaderboard.json")
 
     # Update schema & release
-    receipt["schema"] = "northstar_silicon_receipt.v24"
-    receipt["release"] = "v24.0.0"
+    receipt["schema"] = "northstar_silicon_receipt.v25"
+    receipt["release"] = "v25.0.0"
     receipt["generated_at_utc"] = datetime.now(timezone.utc).isoformat()
 
     # Recompute all pinned artifact SHA-256 hashes from disk
@@ -194,6 +205,8 @@ def main() -> int:
     v58_sum = v58["summary"]
     v59_sum = v59["summary"]
     v60_sum = v60["summary"]
+    v61_sum = v61["summary"]
+    v62_sum = v62["summary"]
 
     v37_sum = v37["summary"]
     v37_str = (
@@ -243,6 +256,8 @@ def main() -> int:
     vs["v58_sparse24_int8_gemm_verified"] = bool(v58.get("all_verified", False))
     vs["v59_gla_chunk_attn_verified"] = bool(v59.get("all_verified", False))
     vs["v60_paged_kv4_decode_verified"] = bool(v60.get("all_verified", False))
+    vs["v61_mla_compressed_kv_verified"] = bool(v61.get("all_verified", False))
+    vs["v62_fp8_e4m3_swiglu_verified"] = bool(v62.get("all_verified", False))
     vs["asan_ubsan_16kernel_zero_errors"] = (
         bool(v37.get("all_passed", False)) and int(v37_sum["kernels_audited"]) >= 16
     )
@@ -269,6 +284,9 @@ def main() -> int:
     )
     vs["asan_ubsan_32kernel_zero_errors"] = (
         bool(v37.get("all_passed", False)) and int(v37_sum["kernels_audited"]) >= 32
+    )
+    vs["asan_ubsan_34kernel_zero_errors"] = (
+        bool(v37.get("all_passed", False)) and int(v37_sum["kernels_audited"]) >= 34
     )
     receipt["verification_status"] = vs
 
@@ -435,6 +453,23 @@ def main() -> int:
         "v60_paged_kv4_max_speedup_vs_scalar": round(float(v60_sum["max_speedup_vs_scalar"]), 2),
         "v60_paged_kv4_min_speedup_vs_scalar": round(float(v60_sum["min_speedup_vs_scalar"]), 2),
         "v60_paged_kv4_worst_err_vs_fp64": float(f"{float(v60['worst_max_abs_err']):.3e}"),
+        "v37_asan_ubsan_kernels_passed": v37_str,
+    }
+
+    receipt["v25_0_0_highlights_4t"] = {
+        "v61_mla_peak_gflops": round(float(v61_sum["peak_gflops"]), 2),
+        "v61_mla_max_speedup_vs_scalar": round(float(v61_sum["max_speedup_vs_scalar"]), 2),
+        "v61_mla_min_speedup_vs_scalar": round(float(v61_sum["min_speedup_vs_scalar"]), 2),
+        "v61_mla_max_kv_compression_x": round(float(v61_sum["max_kv_compression_x"]), 2),
+        "v61_mla_min_kv_compression_x": round(float(v61_sum["min_kv_compression_x"]), 2),
+        "v61_mla_worst_err_vs_fp64": float(f"{float(v61['worst_max_abs_err']):.3e}"),
+        "v62_fp8_e4m3_peak_gflops": round(float(v62_sum["peak_gflops"]), 2),
+        "v62_fp8_e4m3_max_speedup_vs_scalar": round(float(v62_sum["max_speedup_vs_scalar"]), 2),
+        "v62_fp8_e4m3_min_speedup_vs_scalar": round(float(v62_sum["min_speedup_vs_scalar"]), 2),
+        "v62_fp8_e4m3_weight_compression_vs_fp16": round(float(v62_sum["weight_compression_vs_fp16"]), 2),
+        "v62_fp8_e4m3_weight_compression_vs_fp32": round(float(v62_sum["weight_compression_vs_fp32"]), 2),
+        "v62_fp8_e4m3_worst_err_vs_fp64": float(f"{float(v62['worst_max_abs_err']):.3e}"),
+        "v62_fp8_e4m3_worst_rel_l2_vs_fp64": float(f"{float(v62['worst_rel_l2_vs_fp64']):.3e}"),
         "v37_asan_ubsan_kernels_passed": v37_str,
     }
 

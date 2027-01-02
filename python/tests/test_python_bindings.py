@@ -287,7 +287,7 @@ def test_version_and_threads() -> None:
     ver = nk.version()
     abi = nk.abi_version()
     threads = nk.num_threads()
-    assert ver == "4.4.0", f"Expected version 4.4.0, got {ver!r}"
+    assert ver == "4.5.0", f"Expected version 4.5.0, got {ver!r}"
     assert abi == 4, f"Expected ABI version 4, got {abi!r}"
     assert threads >= 1, f"Expected >= 1 OpenMP thread, got {threads}"
     print(f"[PASS] ns_version={ver}, ns_abi_version={abi}, ns_num_threads={threads}, lib={nk.lib_path()}")
@@ -924,6 +924,61 @@ def test_gla_chunk_and_paged_kv4_decode() -> None:
     print(f"[PASS] v59 gla_chunk_attn_fp32 (o={ae_o:.2e}, s={ae_s:.2e}) & v60 paged_kv4_decode_gqa (err={ae_p:.2e})")
 
 
+def test_mla_and_fp8_e4m3() -> None:
+    # 1) v61 MLA (H=3, S=19, d_h=17, d_c=11)
+    H, S, dh, dc = 3, 19, 17, 11
+    Q = _rand_f32(H * S * dh, seed=6101, scale=0.25)
+    C_kv = _rand_f32(S * dc, seed=6102, scale=0.25)
+    W_uk = _rand_f32(H * dh * dc, seed=6103, scale=0.2)
+    W_uv = _rand_f32(H * dh * dc, seed=6104, scale=0.2)
+    O_got = nk.mla_compressed_kv(H, S, dh, dc, Q, C_kv, W_uk, W_uv, causal=True)
+    inv_sq = 1.0 / math.sqrt(float(dh))
+    O_ref = [0.0] * (H * S * dh)
+    for h in range(H):
+        Kh = [[sum(float(W_uk[(h * dh + d) * dc + r]) * float(C_kv[t * dc + r]) for r in range(dc)) for d in range(dh)] for t in range(S)]
+        Vh = [[sum(float(W_uv[(h * dh + d) * dc + r]) * float(C_kv[t * dc + r]) for r in range(dc)) for d in range(dh)] for t in range(S)]
+        for i in range(S):
+            sc = [sum(float(Q[(h * S + i) * dh + d]) * Kh[j][d] for d in range(dh)) * inv_sq for j in range(i + 1)]
+            ms = max(sc)
+            ws = [math.exp(v - ms) for v in sc]
+            invs = 1.0 / sum(ws)
+            for d in range(dh):
+                O_ref[(h * S + i) * dh + d] = sum(ws[j] * invs * Vh[j][d] for j in range(i + 1))
+    ae_m, _, _, _ = _metrics(O_got, O_ref)
+    assert ae_m < 1e-4, f"mla_compressed_kv err={ae_m}"
+
+    # 2) v62 FP8 E4M3 Block-128 SwiGLU (M=5, N=13, K=135)
+    M, N, K = 5, 13, 135
+    nb = (K + 127) // 128
+    rng = random.Random(6201)
+    X = _rand_f32(M * K, seed=6202, scale=0.35)
+    valid = [c for c in range(256) if c not in (0x7F, 0xFF)]
+    Wg_q = array("B", [rng.choice(valid) for _ in range(N * K)])
+    Wu_q = array("B", [rng.choice(valid) for _ in range(N * K)])
+    Wg_s = array("f", [rng.uniform(0.001, 0.004) for _ in range(N * nb)])
+    Wu_s = array("f", [rng.uniform(0.001, 0.004) for _ in range(N * nb)])
+    Y_got = nk.fp8_e4m3_gemm(M, N, K, X, Wg_q, Wg_s, Wu_q, Wu_s)
+    def _e4m3(c: int) -> float:
+        s = (c >> 7) & 1
+        e = (c >> 3) & 0xF
+        m = c & 0x7
+        v = math.ldexp(float(m), -9) if e == 0 else math.ldexp(1.0 + m * 0.125, e - 7)
+        return -v if s else v
+    Y_ref = [0.0] * (M * N)
+    for m in range(M):
+        for n in range(N):
+            g_acc = 0.0
+            u_acc = 0.0
+            for b in range(nb):
+                k0, k1 = b * 128, min((b + 1) * 128, K)
+                g_acc += sum(float(X[m * K + k]) * _e4m3(Wg_q[n * K + k]) for k in range(k0, k1)) * float(Wg_s[n * nb + b])
+                u_acc += sum(float(X[m * K + k]) * _e4m3(Wu_q[n * K + k]) for k in range(k0, k1)) * float(Wu_s[n * nb + b])
+            Y_ref[m * N + n] = (g_acc / (1.0 + math.exp(-g_acc))) * u_acc
+    ae_f, _, _, _ = _metrics(Y_got, Y_ref)
+    assert ae_f < 1e-4, f"fp8_e4m3_gemm err={ae_f}"
+    print(f"[PASS] v61 mla_compressed_kv (err={ae_m:.2e}) & v62 fp8_e4m3_gemm (err={ae_f:.2e})")
+
+
 def main() -> None:
     test_version_and_threads()
     test_quantize_q8_and_q4()
@@ -938,6 +993,7 @@ def main() -> None:
     test_flash_decode_splitk_and_fused_rope_kv8()
     test_mamba2_ssd_chunk_and_sparse24_int8()
     test_gla_chunk_and_paged_kv4_decode()
+    test_mla_and_fp8_e4m3()
     test_validation_guards()
     bench_decode_latency()
     print("\nALL PYTHON BINDING TESTS PASSED (100%).")
